@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
 from pathlib import Path
 
@@ -106,13 +108,72 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="require exact whitespace matches for quotes against XERJ spans",
     )
+    c.add_argument(
+        "--corpus-root",
+        action="append",
+        default=None,
+        metavar="DIR",
+        help="local corpus root directory containing <pack>/MANIFEST.tsv for corpus:// citations (overrides CLAIMCITE_CORPUS_ROOT)",
+    )
+    c.add_argument(
+        "--corpus-strict-whitespace",
+        action="store_true",
+        help="require exact whitespace matches for quotes against corpus:// spans",
+    )
+    c.add_argument(
+        "--enable-plugin",
+        action="append",
+        default=None,
+        metavar="NAME",
+        help="explicitly enable an installed claimcite.verifiers plugin by name (opt-in; overrides CLAIMCITE_PLUGINS)",
+    )
+    c.add_argument(
+        "--bundle",
+        default=None,
+        metavar="FILE",
+        help="write a tamper-evident claimcite.bundle/v1 JSON proof bundle to FILE",
+    )
     m = sub.add_parser("mcp", help="run as a Model Context Protocol (MCP) server over stdio")
     m.add_argument("--no-cache", action="store_true", help="bypass the on-disk lookup cache")
+    vb = sub.add_parser("verify-bundle", help="verify a claimcite.bundle/v1 audit bundle offline")
+    vb.add_argument("bundle", metavar="FILE", help="path to a claimcite.bundle/v1 JSON file")
+    vb.add_argument(
+        "--check-docs",
+        action="store_true",
+        help="also re-hash referenced local documents and verify they have not changed since audit",
+    )
+    vb.add_argument("--format", choices=["md", "json"], default="md")
     args = p.parse_args(argv)
     if args.command == "mcp":
         from .mcp import run_mcp_server
 
         return run_mcp_server(no_cache=args.no_cache)
+    if args.command == "verify-bundle":
+        from .bundle import verify_bundle_file
+
+        res = verify_bundle_file(Path(args.bundle), check_docs=args.check_docs)
+        if args.format == "json":
+            print(
+                json.dumps(
+                    {
+                        "valid": res.valid,
+                        "schema": res.schema,
+                        "bundle_sha256": res.bundle_sha256,
+                        "expected_sha256": res.expected_sha256,
+                        "documents_checked": res.documents_checked,
+                        "errors": res.errors,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+        elif res.valid:
+            doc_note = f", {res.documents_checked} doc(s) verified" if args.check_docs else ""
+            print(f"OK: {args.bundle} ({res.schema}, sha256:{(res.bundle_sha256 or '')[:16]}{doc_note})")
+        else:
+            for err in res.errors:
+                print(f"ERROR: {err}", file=sys.stderr)
+        return 0 if res.valid else 1
 
     changed_lines: dict[str, set[int]] | None = None
     base_dir: Path | None = None
@@ -204,9 +265,49 @@ def main(argv: list[str] | None = None) -> int:
         lookup = make_lookup(no_cache=args.no_cache, xerj_config=xerj_cfg)
     else:
         lookup = make_lookup(no_cache=args.no_cache)
+    corpus_cfg = None
+    if args.corpus_root is not None or args.corpus_strict_whitespace or "CLAIMCITE_CORPUS_ROOT" in os.environ:
+        from .corpus import CorpusConfigError, corpus_config_from_env
+
+        try:
+            corpus_cfg = corpus_config_from_env(
+                roots=args.corpus_root,
+                strict_whitespace=True if args.corpus_strict_whitespace else None,
+            )
+        except CorpusConfigError as exc:
+            print(f"claimcite: {exc}", file=sys.stderr)
+            return 2
+
+    verifiers = None
+    if args.enable_plugin is not None or "CLAIMCITE_PLUGINS" in os.environ:
+        from .verifiers import (
+            VerifierPluginError,
+            load_verifier_registry,
+            parse_plugin_allowlist,
+            plugins_from_env,
+        )
+
+        try:
+            if args.enable_plugin is not None:
+                allowlist: list[str] = []
+                for item in args.enable_plugin:
+                    allowlist.extend(parse_plugin_allowlist(item))
+            else:
+                allowlist = list(plugins_from_env())
+            verifiers = load_verifier_registry(allowlist)
+        except VerifierPluginError as exc:
+            print(f"claimcite: {exc}", file=sys.stderr)
+            return 2
+
     several = len(texts) > 1 or any(Path(g).is_dir() for g in target_paths if g != "-")
     results = check_documents(
-        texts, lookup, web=not args.no_web, search=not args.no_search, changed_lines=changed_lines
+        texts,
+        lookup,
+        web=not args.no_web,
+        search=not args.no_search,
+        changed_lines=changed_lines,
+        corpus_config=corpus_cfg,
+        verifiers=verifiers,
     )
     failed = any(f.status in FAIL_ON[args.fail_on] for findings in results.values() for f in findings)
     if args.format in ("json", "sarif", "agent", "github"):
@@ -232,6 +333,16 @@ def main(argv: list[str] | None = None) -> int:
         except OSError as exc:
             reason = exc.strerror if exc.strerror else type(exc).__name__
             print(f"claimcite: cannot write SARIF file {args.sarif_out}: {reason}", file=sys.stderr)
+            return 2
+    if args.bundle:
+        from .bundle import dumps_bundle
+
+        bundle_text = dumps_bundle(texts, results)
+        try:
+            Path(args.bundle).write_text(bundle_text + "\n", encoding="utf-8")
+        except OSError as exc:
+            reason = exc.strerror if exc.strerror else type(exc).__name__
+            print(f"claimcite: cannot write bundle file {args.bundle}: {reason}", file=sys.stderr)
             return 2
     return 1 if failed else 0
 

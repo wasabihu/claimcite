@@ -43,6 +43,8 @@ $ claimcite check examples/sample.md --lang zh
 | 没有 DOI / PMID 的参考文献是否存在 | 用标题先搜 Crossref，再搜 PubMed；找到后和其他论文一样核对 |
 | 编号引用与脚注是否和参考文献一一对应 | 报出正文写了 `[5]`/`[^1]` 但文末缺条目的编号与行号，以及参考文献列出却从未被引用的编号/脚注条目 |
 | 本地 XERJ 证据片段（`xerj://`）是否存在且引文逐字吻合 | 只读批量 `POST /_mget`（回退 `GET /{index}/_doc/{doc_id}`），严格校验 UTF-8 字节（`#b=`/`#offset=`）或字符（`#c=`）跨度，绝不写入 SQLite 磁盘缓存 |
+| 离线 `MANIFEST.tsv` 语料片段（`corpus://`）SHA-256 与引文核验 | 兼容 VeriCorpus 语料仓，按需 64 KiB 流式 SHA-256 校验 + `#b=`/`#c=`/`#L` 跨度与可选 `&sha256=` 钉扎，`O_NOFOLLOW` 路径围栏，绝不入公共缓存 |
+| 防篡改审计证据包（`--bundle` / `verify-bundle`）与白名单插件协议 | 输出与 VeriCompile 跨度对齐的规范 JSON SHA-256 证据包（`claimcite.bundle/v1`）；外部 `claimcite.verifiers` 插件默认关闭、仅按白名单加载 |
 
 支持 Markdown 和纯文本（自动合并软换行段落与跨行缩进参考文献），能识别常见的 `作者 (年份). 标题. 期刊：「引文」. <https://doi.org/…>` 格式、标识符后同句内的引文，也能识别 `doi:…`、裸 DOI、`PMID: …`、`arXiv:…` 及对应链接。同时支持编号引用与作者-年份引用：正文引号后跟着 `[1]`、`[^1]`、`[1, 2]`、`[1-3]`，或无歧义的 `(Author, Year)` / `Author (Year)`，都会拿去和文末参考文献里对应的那一条核对；若出现没有对应文献的悬空编号或从未被引用的编号/脚注条目，会直接报为错误。
 
@@ -61,6 +63,8 @@ claimcite check 文章.md --format json    # 给脚本和 CI 用
 claimcite check --diff origin/main       # 增量检查：仅查本次 Git 改动行及其引用的文献
 claimcite check paper.tex --format sarif # 输出 SARIF 2.1.0 供 GitHub Code Scanning 使用
 claimcite check draft.md --format agent  # 面向 AI Agent 的超紧凑修复输出
+claimcite check memo.md --corpus-root ./corpora --bundle audit.bundle.json
+claimcite verify-bundle audit.bundle.json --check-docs
 ```
 
 只要有一条引用出错，退出码就是 1，可以直接放进 CI 当检查关卡（用 `--fail-on warning|never` 调整严格程度）。设置环境变量 `NCBI_API_KEY` 可以提高 PubMed 的访问频率上限；OpenAlex 免 Key 开箱可用（`OPENALEX_API_KEY` 与 `OPENALEX_MAILTO` 为可选配置）。

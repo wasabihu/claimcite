@@ -37,6 +37,7 @@ ARXIV_RE = re.compile(
 URL_RE = re.compile(r"https?://" + _ASCII_TOKEN)
 # Inline (?i:...) only on the scheme: global re.I would fold Kelvin K / long-s into the non-ASCII exclusion.
 XERJ_RE = re.compile(r"(?i:xerj://)" + _ASCII_TOKEN)
+CORPUS_RE = re.compile(r"(?i:corpus://)" + _ASCII_TOKEN)
 _LINK_LABEL_ONLY = re.compile(r"\s*\[[^\]\n]+\]\s*")
 # A publisher link carries the DOI followed by the name of the page: .../10.3389/fpsyg.2021.744551/full
 PAGE_SUFFIX = re.compile(
@@ -417,9 +418,11 @@ def _clean_arxiv(raw: str) -> str:
 
 
 def _inside_link(line: str, pos: int) -> bool:
-    """True when the token at pos is part of a URL or xerj:// URI, not written out on its own."""
-    return any(m.start() < pos < m.end() for m in URL_RE.finditer(line)) or any(
-        m.start() < pos < m.end() for m in XERJ_RE.finditer(line)
+    """True when the token at pos is part of a URL, xerj://, or corpus:// URI."""
+    return (
+        any(m.start() < pos < m.end() for m in URL_RE.finditer(line))
+        or any(m.start() < pos < m.end() for m in XERJ_RE.finditer(line))
+        or any(m.start() < pos < m.end() for m in CORPUS_RE.finditer(line))
     )
 
 
@@ -491,6 +494,9 @@ def extract_references(text: str) -> list[Reference]:
         hits: list[tuple[int, int, str, str]] = []
         for m in XERJ_RE.finditer(line):
             hits.append((m.start(), m.end(), "xerj", _clean_id(m.group(0))))
+        for m in CORPUS_RE.finditer(line):
+            if not any(s <= m.start() < e or m.start() <= s < m.end() for s, e, *_ in hits):
+                hits.append((m.start(), m.end(), "corpus", _clean_id(m.group(0))))
         for m in DOI_RE.finditer(line):
             if any(s <= m.start() < e or m.start() <= s < m.end() for s, e, *_ in hits):
                 continue
@@ -705,7 +711,7 @@ def _attach_numbered_citations(
                 link_quotes = _quotes_before(blk.text, prev, link_open if link_open != -1 else m.start())
                 for lbl in ref_labels:
                     ref = by_label.get(lbl)
-                    if ref and ref.kind == "xerj" and link_quotes:
+                    if ref and ref.kind in ("xerj", "corpus") and link_quotes:
                         ref.quotes += [q for q in link_quotes if q not in ref.quotes]
                 prev = m.end()
                 continue

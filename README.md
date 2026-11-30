@@ -43,6 +43,8 @@ $ claimcite check examples/sample.md
 | A reference with no DOI or PMID exists | search the title in Crossref, then PubMed; then check it like any other paper |
 | Numbered and footnote citations match the reference list | report body markers like `[5]` or `[^1]` with no entry (with line numbers) and numbered/footnote entries never cited in the text |
 | Local XERJ evidence spans (`xerj://`) exist and match verbatim quotes | batch read-only `POST /_mget` (fallback `GET /{index}/_doc/{doc_id}`), exact UTF-8 byte (`#b=`/`#offset=`) or char (`#c=`) span verification, zero SQLite cache writes |
+| Offline `MANIFEST.tsv` corpus spans (`corpus://`) pass SHA-256 & quote checks | VeriCorpus-compatible streaming 64 KiB SHA-256 verification + `#b=`/`#c=`/`#L` spans + optional `&sha256=` pins, `O_NOFOLLOW` confined, zero SQLite cache writes |
+| Tamper-evident audit bundles (`--bundle` / `verify-bundle`) & opt-in plugins | canonical JSON SHA-256 proof bundles (`claimcite.bundle/v1`) aligned with VeriCompile evidence spans; fail-closed allowlisted `claimcite.verifiers` plugin protocol |
 
 It reads Markdown or plain text (unwrapping soft-wrapped lines and indented reference items) and understands the common
 `Author (Year). Title. Journal: "quote". https://doi.org/…` pattern, quotes written in the same sentence after an identifier, plus `doi:…`, bare DOIs,
@@ -76,6 +78,8 @@ claimcite check article.md --format json # JSON for scripts and CI
 claimcite check --diff origin/main       # Incremental PR check: changed lines & cited refs only
 claimcite check paper.tex --format sarif # SARIF 2.1.0 for GitHub Code Scanning
 claimcite check draft.md --format agent  # Compact token-efficient fixes for AI agents
+claimcite check memo.md --corpus-root ./corpora --bundle audit.bundle.json
+claimcite verify-bundle audit.bundle.json --check-docs
 cat article.md | claimcite check -
 ```
 

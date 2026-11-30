@@ -51,6 +51,17 @@ LABELS = {
         "xerj_auth_error": "XERJ authentication or permission failed ({e}); not checked",
         "xerj_unconfigured": "XERJ node not configured ({e}); not checked",
         "xerj_network_error": "XERJ lookup failed ({e}); not checked",
+        "corpus_verified": "Corpus SHA-256 & span verified ({pack}/{rel_path}, sha256:{sha})",
+        "corpus_quote_mismatch": "Quoted text not found in corpus span: “{q}”",
+        "corpus_sha256_mismatch": "Corpus SHA-256 integrity mismatch ({d})",
+        "corpus_offset_out_of_range": "Corpus span offset is out of range or splits a UTF-8 character ({d})",
+        "corpus_doc_not_found": "Corpus document not found ({pack}/{rel_path})",
+        "corpus_pack_not_found": "Corpus pack not found ({pack})",
+        "corpus_manifest_invalid": "Corpus MANIFEST.tsv is invalid ({d})",
+        "corpus_invalid_uri": "Invalid corpus:// URI ({d})",
+        "corpus_unsafe_path": "Unsafe or escaping corpus path blocked ({d})",
+        "corpus_unconfigured": "Local corpus root not configured ({e}); not checked",
+        "corpus_io_error": "Corpus read failed ({e}); not checked",
         "failed": "Lookup failed, try again later ({e})",
         "found": "No DOI or PMID in the text; found by title in {via}: {id}",
         "not_found": "No paper with this title in Crossref or PubMed. It may not exist, or it may be a book, "
@@ -103,6 +114,17 @@ LABELS = {
         "xerj_auth_error": "XERJ 鉴权或权限不足（{e}），未核查",
         "xerj_unconfigured": "未配置可用的 XERJ 节点（{e}），未核查",
         "xerj_network_error": "XERJ 查询失败（{e}），未核查",
+        "corpus_verified": "本地语料 SHA-256 与片段核验通过（{pack}/{rel_path}，sha256:{sha}）",
+        "corpus_quote_mismatch": "本地语料对应片段中未找到引文：「{q}」",
+        "corpus_sha256_mismatch": "本地语料 SHA-256 完整性校验失败（{d}）",
+        "corpus_offset_out_of_range": "本地语料偏移量越界或落在 UTF-8 多字节字符中间（{d}）",
+        "corpus_doc_not_found": "本地语料文档不存在（{pack}/{rel_path}）",
+        "corpus_pack_not_found": "本地语料包不存在（{pack}）",
+        "corpus_manifest_invalid": "本地语料 MANIFEST.tsv 无效（{d}）",
+        "corpus_invalid_uri": "无效的 corpus:// 引用地址（{d}）",
+        "corpus_unsafe_path": "已拦截不安全或越界的语料路径（{d}）",
+        "corpus_unconfigured": "未配置本地语料根目录（{e}），未核查",
+        "corpus_io_error": "本地语料读取失败（{e}），未核查",
         "failed": "查询失败，请稍后重试（{e}）",
         "found": "文中没有 DOI 或 PMID，按标题在 {via} 找到：{id}",
         "not_found": "在 Crossref 和 PubMed 都没找到这个标题的文献：可能不存在，也可能是书、报告，或标题和原文写法不同。",
@@ -154,6 +176,38 @@ def _source_problems(f: Finding, L: dict[str, str]) -> list[str]:
         if x.state == "xerj_unconfigured":
             return [L["xerj_unconfigured"].format(e=f.error or x.detail or "set --xerj-url or XERJ_URL")]
         return [L["xerj_network_error"].format(e=f.error or x.detail or "error")]
+    if f.ref.kind == "corpus":
+        c = f.corpus
+        if c is None:
+            return [L["corpus_unconfigured"].format(e=f.error or "unconfigured")]
+        if c.state == "verified":
+            return [
+                L["corpus_verified"].format(
+                    pack=c.pack or "?",
+                    rel_path=c.rel_path or "?",
+                    sha=(c.actual_sha256 or "?")[:12],
+                )
+            ]
+        if c.state == "quote_mismatch":
+            mismatches = [L["corpus_quote_mismatch"].format(q=q) for q, ok in c.quotes if ok is False]
+            return mismatches or [L["corpus_quote_mismatch"].format(q=c.detail or "?")]
+        if c.state == "sha256_mismatch":
+            return [L["corpus_sha256_mismatch"].format(d=c.detail or "digest mismatch")]
+        if c.state == "offset_out_of_range":
+            return [L["corpus_offset_out_of_range"].format(d=c.detail or "out of range")]
+        if c.state == "doc_not_found":
+            return [L["corpus_doc_not_found"].format(pack=c.pack or "?", rel_path=c.rel_path or "?")]
+        if c.state == "pack_not_found":
+            return [L["corpus_pack_not_found"].format(pack=c.pack or "?")]
+        if c.state == "manifest_invalid":
+            return [L["corpus_manifest_invalid"].format(d=c.detail or "invalid")]
+        if c.state == "invalid_uri":
+            return [L["corpus_invalid_uri"].format(d=c.detail or "malformed")]
+        if c.state == "unsafe_path":
+            return [L["corpus_unsafe_path"].format(d=c.detail or "blocked")]
+        if c.state == "corpus_unconfigured":
+            return [L["corpus_unconfigured"].format(e=f.error or c.detail or "set --corpus-root")]
+        return [L["corpus_io_error"].format(e=f.error or c.detail or "error")]
     if f.ref.kind == "url":
         w = f.web
         if w is None:
@@ -222,7 +276,7 @@ def _problems(f: Finding, L: dict[str, str], lang: str = "en") -> list[str]:
 def _label(ref) -> str:
     if ref.kind == "marker":
         return f"`[{ref.id}]`"
-    if ref.kind == "xerj":
+    if ref.kind in ("xerj", "corpus") or ref.id.lower().startswith(f"{ref.kind}:"):
         return f"`{ref.id}`"
     if ref.kind != "text":
         return f"`{ref.kind}:{ref.id}`"
@@ -312,6 +366,22 @@ def to_json(findings: list[Finding]) -> str:
                 "detail": f.xerj.detail,
                 "quotes": [{"text": q, "found": ok} for q, ok in f.xerj.quotes],
             },
+            "corpus": None
+            if f.corpus is None
+            else {
+                "state": f.corpus.state,
+                "pack": f.corpus.pack,
+                "rel_path": f.corpus.rel_path,
+                "expected_sha256": f.corpus.expected_sha256,
+                "actual_sha256": f.corpus.actual_sha256,
+                "offset_mode": f.corpus.offset_mode,
+                "start": f.corpus.start,
+                "end": f.corpus.end,
+                "matched_excerpt": f.corpus.matched_excerpt,
+                "detail": f.corpus.detail,
+                "quotes": [{"text": q, "found": ok} for q, ok in f.corpus.quotes],
+            },
+            "plugin": f.plugin,
         }
 
     return json.dumps(
@@ -341,6 +411,11 @@ def finding_codes(f: Finding) -> list[str]:
             codes.append("xerj_unconfigured")
         elif f.xerj.state != "verified":
             codes.append(f"xerj_{f.xerj.state}")
+    elif f.ref.kind == "corpus":
+        if f.corpus is None:
+            codes.append("corpus_unconfigured")
+        elif f.corpus.state != "verified":
+            codes.append(f"corpus_{f.corpus.state}")
     elif f.ref.kind == "url":
         if f.web is None:
             codes.append("web_skipped")
@@ -415,6 +490,12 @@ def to_agent(results: dict[str, list[Finding]]) -> str:
                 missing_quotes += [
                     s for q, ok in f.xerj.quotes if ok is False and (s := _sanitize_external(q, max_len=200))
                 ]
+            if f.corpus:
+                missing_quotes += [
+                    s for q, ok in f.corpus.quotes if ok is False and (s := _sanitize_external(q, max_len=200))
+                ]
+                if f.corpus.actual_sha256 and f.corpus.state == "sha256_mismatch":
+                    fix["actual_sha256"] = f.corpus.actual_sha256
             if missing_quotes:
                 fix["missing_quotes"] = missing_quotes
             if f.ref.kind == "marker" and f.ref.used_lines:

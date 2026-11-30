@@ -15,7 +15,16 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .extract import ARXIV_RE, DOI_RE, PMID_RE, XERJ_RE, _clean_arxiv, _clean_id, extract_references
+from .extract import (
+    ARXIV_RE,
+    CORPUS_RE,
+    DOI_RE,
+    PMID_RE,
+    XERJ_RE,
+    _clean_arxiv,
+    _clean_id,
+    extract_references,
+)
 from .models import Reference
 
 MAX_BIB_BYTES = 10 * 1024 * 1024
@@ -446,6 +455,18 @@ def _entry_to_reference(entry: BibEntry) -> Reference | None:
         if m := XERJ_RE.search(raw_url):
             return Reference(
                 kind="xerj",
+                id=_clean_id(m.group(0)),
+                line=entry.line,
+                year=year,
+                title=title,
+                context=ctx,
+                book=is_book,
+                label=entry.key,
+                authors=authors,
+            )
+        if m := CORPUS_RE.search(raw_url):
+            return Reference(
+                kind="corpus",
                 id=_clean_id(m.group(0)),
                 line=entry.line,
                 year=year,

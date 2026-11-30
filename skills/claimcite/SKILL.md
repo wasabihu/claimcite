@@ -34,6 +34,10 @@ claimcite check draft.md --format agent
 claimcite check draft.md --format json
 claimcite check paper.tex --format sarif
 
+# Verify offline MANIFEST.tsv corpus spans (corpus://) and seal an audit bundle
+claimcite check memo.md --corpus-root ./corpora --bundle audit.bundle.json
+claimcite verify-bundle audit.bundle.json --check-docs
+
 # Verify local xerj:// evidence spans (loopback-only by default; never cached to SQLite)
 claimcite check draft.md --xerj-url http://127.0.0.1:9200
 ```

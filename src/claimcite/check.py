@@ -22,19 +22,59 @@ _RETRACTED_PREFIX = re.compile(
 )
 
 
-def check_reference(ref: Reference, lookup: Lookup, web: bool = True, search: bool = True) -> Finding:
+def check_reference(
+    ref: Reference,
+    lookup: Lookup,
+    web: bool = True,
+    search: bool = True,
+    *,
+    corpus_verifier: object | None = None,
+    verifiers: object | None = None,
+) -> Finding:
     if ref.kind == "marker":
         return Finding(ref, status="error")
-    f = _check_source_reference(ref, lookup, web=web, search=search)
+    f = _check_source_reference(
+        ref,
+        lookup,
+        web=web,
+        search=search,
+        corpus_verifier=corpus_verifier,
+        verifiers=verifiers,
+    )
     if ref.uncited:
         f.uncited = True
         f.status = "error"
     return f
 
 
-def _check_source_reference(ref: Reference, lookup: Lookup, web: bool = True, search: bool = True) -> Finding:
+def _check_corpus_reference(ref: Reference, corpus_verifier: object | None) -> Finding:
+    from .corpus import CORPUS_STATUS_MAP, CorpusConfig, CorpusVerifier
+
+    verifier = corpus_verifier if isinstance(corpus_verifier, CorpusVerifier) else CorpusVerifier(CorpusConfig())
+    result = verifier.verify_uri(ref.id, quotes=ref.quotes)
+    status = CORPUS_STATUS_MAP.get(result.state, "unchecked")
+    exists: bool | None = None
+    if result.state in ("verified", "quote_mismatch", "sha256_mismatch", "offset_out_of_range"):
+        exists = True
+    elif result.state in ("doc_not_found", "pack_not_found"):
+        exists = False
+    error = result.detail if status == "unchecked" else None
+    return Finding(ref, status=status, exists=exists, error=error, corpus=result)
+
+
+def _check_source_reference(
+    ref: Reference,
+    lookup: Lookup,
+    web: bool = True,
+    search: bool = True,
+    *,
+    corpus_verifier: object | None = None,
+    verifiers: object | None = None,
+) -> Finding:
     if ref.kind == "xerj":
         return _check_xerj_reference(ref, lookup)
+    if ref.kind == "corpus":
+        return _check_corpus_reference(ref, corpus_verifier)
     if ref.kind == "text":
         return _check_text_reference(ref, lookup, search)
     if ref.kind == "url" and not web:
@@ -48,6 +88,17 @@ def _check_source_reference(ref: Reference, lookup: Lookup, web: bool = True, se
         if result.state == "alive" and any(ok is False for _, ok in result.quotes):
             status = "warning"
         return Finding(ref, status=status, web=result)
+    if ref.kind not in ("doi", "pmid", "arxiv"):
+        if verifiers is not None:
+            from .verifiers import VerifierContext
+
+            plugin_finding = verifiers.verify(ref, VerifierContext(web=web, search=search))
+            if plugin_finding is not None:
+                spec = verifiers.for_kind(ref.kind)
+                if spec is not None and not plugin_finding.plugin:
+                    plugin_finding.plugin = spec.name
+                return plugin_finding
+        return Finding(ref, status="unchecked", error=f"no verifier enabled for scheme '{ref.kind}'")
 
     try:
         if ref.kind == "doi":
@@ -368,13 +419,22 @@ def check_documents(
     search: bool = True,
     *,
     changed_lines: dict[str, set[int]] | None = None,
+    corpus_config: object | None = None,
+    verifiers: object | None = None,
 ) -> dict[str, list[Finding]]:
     """Verify multiple documents in two passes: extract and batch-prefetch across all files first."""
     lookup = lookup or Lookup()
     refs_by_path: dict[str, list[Reference]] = {}
     tex_infos: dict[str, object] = {}
+    plugin_schemes = getattr(verifiers, "schemes", ()) if verifiers else ()
     for path, text in texts.items():
         refs, tex_info = _extract_for_document(path, text)
+        if plugin_schemes:
+            from .verifiers import extract_plugin_references
+
+            extra = extract_plugin_references(text, plugin_schemes)
+            if extra:
+                refs = sorted([*refs, *extra], key=lambda r: r.line)
         refs_by_path[path] = refs
         if tex_info is not None:
             tex_infos[path] = tex_info
@@ -390,6 +450,7 @@ def check_documents(
     pmids = [r.id for r in all_refs if r.kind == "pmid"]
     arxivs = [r.id for r in all_refs if r.kind == "arxiv"]
     xerj_uris = [r.id for r in all_refs if r.kind == "xerj"]
+    has_corpus = any(r.kind == "corpus" for r in all_refs)
     if search:
         # One search at a time (Crossref's limit); Lookup.find memoizes repeated contexts.
         for r in all_refs:
@@ -404,8 +465,32 @@ def check_documents(
     if xerj_uris and callable(getattr(lookup, "prefetch_xerj", None)):
         lookup.prefetch_xerj(xerj_uris)
 
+    corpus_verifier = None
+    if has_corpus:
+        from .corpus import CorpusConfig, CorpusVerifier
+
+        cfg = corpus_config if isinstance(corpus_config, CorpusConfig) else CorpusConfig()
+        corpus_verifier = CorpusVerifier(cfg)
+
+    if verifiers:
+        from .verifiers import VerifierContext
+
+        verifiers.prefetch(all_refs, VerifierContext(web=web, search=search))
+
     with ThreadPoolExecutor(max_workers=lookup.workers) as pool:
-        flat_findings = list(pool.map(lambda ref: check_reference(ref, lookup, web, search), all_refs))
+        flat_findings = list(
+            pool.map(
+                lambda ref: check_reference(
+                    ref,
+                    lookup,
+                    web,
+                    search,
+                    corpus_verifier=corpus_verifier,
+                    verifiers=verifiers,
+                ),
+                all_refs,
+            )
+        )
 
     out: dict[str, list[Finding]] = {}
     idx = 0
@@ -417,6 +502,19 @@ def check_documents(
 
 
 def check_text(
-    text: str, lookup: Lookup | None = None, web: bool = True, search: bool = True
+    text: str,
+    lookup: Lookup | None = None,
+    web: bool = True,
+    search: bool = True,
+    *,
+    corpus_config: object | None = None,
+    verifiers: object | None = None,
 ) -> list[Finding]:
-    return check_documents({"": text}, lookup=lookup, web=web, search=search)[""]
+    return check_documents(
+        {"": text},
+        lookup=lookup,
+        web=web,
+        search=search,
+        corpus_config=corpus_config,
+        verifiers=verifiers,
+    )[""]

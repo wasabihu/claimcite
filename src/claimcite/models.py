@@ -78,6 +78,23 @@ class XerjResult:
 
 
 @dataclass
+class CorpusResult:
+    """What an offline MANIFEST.tsv ``corpus://`` verification found."""
+
+    state: str  # verified | quote_mismatch | sha256_mismatch | offset_out_of_range | doc_not_found | pack_not_found | manifest_invalid | invalid_uri | unsafe_path | corpus_unconfigured | io_error
+    pack: str | None = None
+    rel_path: str | None = None
+    expected_sha256: str | None = None
+    actual_sha256: str | None = None
+    offset_mode: str | None = None  # "b" | "c" | "l" | None
+    start: int | None = None
+    end: int | None = None
+    matched_excerpt: str | None = None
+    detail: str | None = None
+    quotes: list[tuple[str, bool | None]] = dc_field(default_factory=list)
+
+
+@dataclass
 class Finding:
     ref: Reference
     status: str  # "ok" | "warning" | "error" | "unchecked"
@@ -93,6 +110,8 @@ class Finding:
     error: str | None = None  # set when a registry could not be reached
     web: WebResult | None = None
     xerj: XerjResult | None = None
+    corpus: CorpusResult | None = None
+    plugin: str | None = None
     found_via: str | None = None  # "crossref" | "pubmed": a written-out reference found by title search
     note: str | None = None  # not_found | book | cjk | no_title | search_off (written-out references only)
     uncited: bool = False

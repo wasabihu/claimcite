@@ -263,11 +263,32 @@ class MCPServer:
         else:
             lookup = self.lookup_factory(no_cache=no_cache)
 
+        # Corpus & plugin settings are read strictly from process env (never MCP tool args).
+        corpus_cfg = None
+        if "CLAIMCITE_CORPUS_ROOT" in os.environ:
+            from .corpus import CorpusConfigError, corpus_config_from_env
+
+            try:
+                corpus_cfg = corpus_config_from_env()
+            except CorpusConfigError as exc:
+                return _tool_error(f"claimcite: {exc}", req_id)
+
+        verifiers = None
+        if "CLAIMCITE_PLUGINS" in os.environ:
+            from .verifiers import VerifierPluginError, load_verifier_registry, plugins_from_env
+
+            try:
+                verifiers = load_verifier_registry(plugins_from_env())
+            except VerifierPluginError as exc:
+                return _tool_error(f"claimcite: {exc}", req_id)
+
         if name == "check_citations":
             text = arguments.get("text")
             if not isinstance(text, str):
                 return _tool_error("Invalid 'text': expected a string.", req_id)
-            findings = check_text(text, lookup, web=web, search=search)
+            findings = check_text(
+                text, lookup, web=web, search=search, corpus_config=corpus_cfg, verifiers=verifiers
+            )
             if fmt == "json":
                 out = to_json(findings)
             elif fmt == "agent":
@@ -343,7 +364,9 @@ class MCPServer:
             return _tool_error(bib_err, req_id)
 
         several = len(texts) > 1 or any_dir
-        results = check_documents(texts, lookup, web=web, search=search)
+        results = check_documents(
+            texts, lookup, web=web, search=search, corpus_config=corpus_cfg, verifiers=verifiers
+        )
         return _tool_ok(format_documents_report(results, fmt=fmt, lang=lang, several=several), req_id)
 
     def serve(self, stdin: BinaryIO, stdout: BinaryIO) -> int:
