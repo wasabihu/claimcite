@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import re
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from .evidence import UNKNOWN, evidence_level
 from .extract import extract_references
 from .models import Finding, Record, Reference, XerjResult
 from .sources import Lookup, LookupFailed
-from .text import CJK, compare_titles, quote_found
+from .text import CJK, compare_authors, compare_titles, quote_found
 from .web import check_page
 from .xerj import XERJ_STATUS_MAP, extract_source_field, parse_xerj_uri, verify_xerj_span
 
@@ -182,6 +183,7 @@ def _compare(f: Finding, lookup: Lookup | None = None) -> Finding:
     if ref.year and years:
         # Papers have online, print and issue years; any of them, give or take one, is fine.
         f.year_match = any(abs(ref.year - y) <= 1 for y in years)
+    f.author_match = compare_authors(ref.authors, record.authors)
     text = " ".join(filter(None, [record.title, record.abstract]))
     f.quotes = [(q, quote_found(q, record.abstract and text)) for q in ref.quotes]
     if (
@@ -201,9 +203,162 @@ def _compare(f: Finding, lookup: Lookup | None = None) -> Finding:
 
     if f.retracted or f.title_match == "mismatch":
         f.status = "error"
-    elif f.title_match == "partial" or f.year_match is False or any(ok is False for _, ok in f.quotes):
+    elif (
+        f.title_match == "partial"
+        or f.year_match is False
+        or f.author_match == "mismatch"
+        or any(ok is False for _, ok in f.quotes)
+    ):
         f.status = "warning"
     return f
+
+
+def _extract_for_document(path: str, text: str) -> tuple[list[Reference], object | None]:
+    """Dispatch document extraction by suffix, lazily importing BibTeX/LaTeX only when needed."""
+    suffix = "" if path in ("", "-") else Path(path).suffix.lower()
+    if suffix == ".bib":
+        from .bibtex import extract_bib_references
+
+        return extract_bib_references(text), None
+    if suffix == ".tex":
+        from .bibtex import parse_tex_citations
+
+        tex_info = parse_tex_citations(text)
+        return list(tex_info.inline_refs), tex_info
+    stripped = text.lstrip()
+    if stripped.startswith(("@", "%")):
+        from .bibtex import extract_bib_references, looks_like_bibtex
+
+        if looks_like_bibtex(text):
+            return extract_bib_references(text), None
+    return extract_references(text), None
+
+
+def _link_tex_and_bib(
+    refs_by_path: dict[str, list[Reference]],
+    tex_infos: dict[str, object],
+) -> dict[tuple[str, str], dict[str, set[int]]]:
+    """Bind LaTeX \\cite{key} usages to companion .bib and inline \\bibitem entries.
+
+    Returns a per-entry citation map ``{(bib_path, cite_key): {tex_path: {lines}}}`` so
+    incremental ``--diff`` scoping only selects entries touched by changed lines in the
+    exact ``.tex`` file that cited them.
+    """
+    bib_cite_origins: dict[tuple[str, str], dict[str, set[int]]] = {}
+    if not tex_infos:
+        return bib_cite_origins
+    from .bibtex import resolve_companion_bib_paths
+
+    resolved_to_key = {Path(p).resolve(strict=False): p for p in refs_by_path if p not in ("", "-")}
+    bib_used_keys: dict[str, set[str]] = {}
+    bib_nocite_all: set[str] = set()
+    linked_bib_paths: set[str] = set()
+
+    for tex_path_str, tex_info in tex_infos.items():
+        tex_refs = refs_by_path[tex_path_str]
+        key_to_refs: dict[str, list[Reference]] = {}
+        for ref in tex_refs:
+            if ref.label:
+                key_to_refs.setdefault(ref.label, []).append(ref)
+
+        companion_keys: list[str] = []
+        if tex_path_str not in ("", "-") and tex_info.bib_specs:
+            safe_paths, _ = resolve_companion_bib_paths(Path(tex_path_str), tex_info.bib_specs)
+            for cand in safe_paths:
+                matched_key = resolved_to_key.get(cand.resolve(strict=False))
+                if matched_key and matched_key not in companion_keys:
+                    companion_keys.append(matched_key)
+        if tex_info.bib_specs and not companion_keys:
+            tex_parent = Path(tex_path_str).parent
+            for spec in tex_info.bib_specs:
+                norm = spec if spec.lower().endswith(".bib") else f"{spec}.bib"
+                cand_str = str(tex_parent / norm)
+                if cand_str in refs_by_path and cand_str not in companion_keys:
+                    companion_keys.append(cand_str)
+
+        bib_entry_keys: dict[str, set[str]] = {}
+        for bib_key in companion_keys:
+            linked_bib_paths.add(bib_key)
+            if tex_info.nocite_all:
+                bib_nocite_all.add(bib_key)
+            labels: set[str] = set()
+            for ref in refs_by_path[bib_key]:
+                if ref.label:
+                    key_to_refs.setdefault(ref.label, []).append(ref)
+                    labels.add(ref.label)
+            bib_entry_keys[bib_key] = labels
+
+        has_known_bibliography = bool(companion_keys or tex_info.has_thebibliography)
+        if not has_known_bibliography:
+            continue
+
+        for cite_key, lines in tex_info.cited_lines.items():
+            targets = key_to_refs.get(cite_key)
+            if targets:
+                for t in targets:
+                    t.used_lines = sorted(set(t.used_lines) | set(lines))
+                for bib_key in companion_keys:
+                    if cite_key in bib_entry_keys.get(bib_key, ()):
+                        bib_used_keys.setdefault(bib_key, set()).add(cite_key)
+                        bib_cite_origins.setdefault((bib_key, cite_key), {}).setdefault(
+                            tex_path_str, set()
+                        ).update(lines)
+            else:
+                tex_refs.append(
+                    Reference(
+                        kind="marker",
+                        id=cite_key,
+                        line=lines[0],
+                        label=cite_key,
+                        used_lines=list(lines),
+                    )
+                )
+
+        if not tex_info.nocite_all:
+            for ref in tex_refs:
+                if ref.kind != "marker" and ref.label and not ref.used_lines:
+                    ref.uncited = True
+        tex_refs.sort(key=lambda r: r.line)
+
+    for bib_key in linked_bib_paths:
+        if bib_key in bib_nocite_all:
+            continue
+        used = bib_used_keys.get(bib_key, set())
+        for ref in refs_by_path[bib_key]:
+            if ref.label and ref.label not in used:
+                ref.uncited = True
+    return bib_cite_origins
+
+
+def _filter_by_changed_lines(
+    refs_by_path: dict[str, list[Reference]],
+    changed_lines: dict[str, set[int]],
+    bib_cite_origins: dict[tuple[str, str], dict[str, set[int]]],
+) -> dict[str, list[Reference]]:
+    """Keep only references touched directly or cited by a changed line."""
+    resolved_changed = {Path(p).resolve(strict=False): lines for p, lines in changed_lines.items()}
+
+    def lines_for(p: str) -> set[int]:
+        if p in changed_lines:
+            return changed_lines[p]
+        if p not in ("", "-"):
+            return resolved_changed.get(Path(p).resolve(strict=False), set())
+        return set()
+
+    filtered: dict[str, list[Reference]] = {}
+    for path, refs in refs_by_path.items():
+        file_changed = lines_for(path)
+        kept: list[Reference] = []
+        is_bib = Path(path).suffix.lower() == ".bib"
+        for r in refs:
+            cited_in_tex_diff = False
+            if is_bib and r.label:
+                origins = bib_cite_origins.get((path, r.label), {})
+                cited_in_tex_diff = any(bool(lines_for(tp) & tlines) for tp, tlines in origins.items())
+            if r.line in file_changed or any(ln in file_changed for ln in r.used_lines) or cited_in_tex_diff:
+                kept.append(r)
+        filtered[path] = kept
+    return filtered
 
 
 def check_documents(
@@ -211,10 +366,22 @@ def check_documents(
     lookup: Lookup | None = None,
     web: bool = True,
     search: bool = True,
+    *,
+    changed_lines: dict[str, set[int]] | None = None,
 ) -> dict[str, list[Finding]]:
     """Verify multiple documents in two passes: extract and batch-prefetch across all files first."""
     lookup = lookup or Lookup()
-    refs_by_path = {path: extract_references(text) for path, text in texts.items()}
+    refs_by_path: dict[str, list[Reference]] = {}
+    tex_infos: dict[str, object] = {}
+    for path, text in texts.items():
+        refs, tex_info = _extract_for_document(path, text)
+        refs_by_path[path] = refs
+        if tex_info is not None:
+            tex_infos[path] = tex_info
+    bib_cite_origins = _link_tex_and_bib(refs_by_path, tex_infos)
+    if changed_lines is not None:
+        refs_by_path = _filter_by_changed_lines(refs_by_path, changed_lines, bib_cite_origins)
+
     all_refs = [r for refs in refs_by_path.values() for r in refs]
     if not all_refs:
         return {path: [] for path in texts}

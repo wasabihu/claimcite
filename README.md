@@ -34,8 +34,9 @@ $ claimcite check examples/sample.md
 |---|---|
 | The DOI / PMID / arXiv ID exists | doi.org handle API, PubMed, arXiv Atom API (including `10.48550/arXiv.*`) |
 | The paper has not been retracted | PubMed `Retracted Publication` / `RetractionIn`, Crossref `updated-by` & `relation.is-retracted-by`, OpenAlex `is_retracted` |
-| The title written in the text matches the identifier | PubMed, Crossref, OpenAlex, or arXiv; fuzzy match (ignoring publisher `RETRACTED:` prefix) |
-| The year matches (±1 for online-first vs print) | same (published & updated years for arXiv) |
+| The title & year match | PubMed, Crossref, OpenAlex, or arXiv; fuzzy title match (ignoring publisher `RETRACTED:` prefix) and ±1 year tolerance |
+| The author matches the identifier | PubMed, Crossref, arXiv (and OpenAlex when authorships are present); accent/compound/hyphen-aware surname check (flags swapped authors as `warning`, never false-alarms on missing metadata) |
+| LaTeX & BibTeX (`.tex`, `.bib`) citations match | Linear-time `O(n)` BibTeX parser + safe relative `\bibliography`/`\addbibresource` & inline `thebibliography` linking (dangling `\cite` & uncited entries, honoring `\nocite{*}`; ignores `\input`/`\include`) |
 | Text in quotes (`"…"`, `“…”`, `「…」`) appears in the abstract | PubMed / Crossref / OpenAlex (`abstract_inverted_index`) / arXiv abstract, falling back to open-access full text (PubMed Central, Europe PMC) when needed |
 | Study type: meta-analysis, RCT, observational, animal… | PubMed publication types and MeSH |
 | A web link is alive and contains the quoted text | fetch the page (respecting `robots.txt`), strip HTML, normalise whitespace |
@@ -69,9 +70,12 @@ Requires Python 3.10+. No API keys needed.
 
 ```bash
 pipx install claimcite                   # or: uv tool install claimcite
-claimcite check article.md               # Markdown report
+claimcite check article.md               # Markdown report (also supports .bib and .tex)
 claimcite check article.md --lang zh     # 中文报告
-claimcite check article.md --format json # for scripts and CI
+claimcite check article.md --format json # JSON for scripts and CI
+claimcite check --diff origin/main       # Incremental PR check: changed lines & cited refs only
+claimcite check paper.tex --format sarif # SARIF 2.1.0 for GitHub Code Scanning
+claimcite check draft.md --format agent  # Compact token-efficient fixes for AI agents
 cat article.md | claimcite check -
 ```
 
@@ -117,7 +121,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wasabihu/claimcite@v0.7.1
+      - uses: wasabihu/claimcite@v0.8.0
         with:
           files: "docs/**/*.md"  # default: every Markdown file
           fail-on: error         # or: warning, never
@@ -133,7 +137,7 @@ The report also appears in the job summary. Runs on Linux and macOS runners.
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.7.1
+    rev: v0.8.0
     hooks:
       - id: claimcite
         # args: [--no-web]   # faster: skip ordinary web links
@@ -157,11 +161,11 @@ several files on the command line: `claimcite check docs/*.md`, or a whole folde
 }
 ```
 
-A ready-to-use Agent Skill guide lives in [`skills/claimcite/SKILL.md`](skills/claimcite/SKILL.md). To confine `check_files` to specific workspace directories, set `CLAIMCITE_ALLOWED_ROOT` (one or more directories separated by `os.pathsep`) in the MCP server's process environment; see [SECURITY.md](SECURITY.md) for the full threat model and security guarantees.
+A ready-to-use Agent Skill guide lives in [`skills/claimcite/SKILL.md`](skills/claimcite/SKILL.md), and an automatic `PostToolUse` hook template for Claude Code / Cursor / Codex lives in [`examples/hooks/`](examples/hooks/claude-code-settings.json). To confine `check_files` to specific workspace directories, set `CLAIMCITE_ALLOWED_ROOT` (one or more directories separated by `os.pathsep`) in the MCP server's process environment; see [SECURITY.md](SECURITY.md) for the full threat model and security guarantees.
 
 ### Offline benchmark
 
-Run the 26-case fixture-backed benchmark locally (zero network calls):
+Run the 30-case fixture-backed benchmark locally (zero network calls):
 
 ```bash
 uv run python benchmarks/run.py
@@ -179,9 +183,10 @@ Each item is a self-contained piece of work. Pick one and open an issue to say y
 - [ ] **More registries**: Semantic Scholar, CNKI/Wanfang metadata (`OpenAlex`, `arXiv`, and DataCite `10.48550/arXiv.*` are supported)
 - [x] **Full text**: look for quotes in open-access full text (PubMed Central, Europe PMC), not only abstracts
 - [ ] **Support check**: does the source support the sentence? Pluggable LLM judge, local models first
-- [x] **Benchmark**: offline 26-case fixture benchmark in [`benchmarks/`](benchmarks/README.md) (more public corpora welcome)
-- [x] **Numbered citations**: `[1]`, `[1-3]` and footnotes `[^1]` linked to the reference list (including missing-entry & uncited-entry detection)
-- [ ] **More input formats**: BibTeX, Word / PDF input
+- [x] **Benchmark**: offline 30-case fixture benchmark in [`benchmarks/`](benchmarks/README.md) (more public corpora welcome)
+- [x] **Numbered & LaTeX citations**: `[1]`, `[1-3]`, `[^1]`, and `\cite{key}` linked to reference lists or `.bib` files (including missing-entry & uncited-entry detection)
+- [x] **Author cross-checking & BibTeX/LaTeX**: `.bib`/`.tex` native support, conservative surname cross-checking, `--diff` incremental git scoping, SARIF 2.1.0, GitHub PR annotations, compact `--format agent` output, and `PostToolUse` hook template
+- [ ] **More input formats**: Word / PDF input
 - [x] **Integrations**: GitHub Action, pre-commit hook, stdio MCP server (`claimcite mcp`), Agent Skill
 - [ ] Browser extension
 - [x] **Caching** between runs (30-day on-disk cache, `--no-cache` to bypass)

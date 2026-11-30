@@ -41,6 +41,32 @@ ET.register_namespace("", "http://www.w3.org/2005/Atom")
 ET.register_namespace("arxiv", "http://arxiv.org/schemas/atom")
 _DOI_IN_TEXT = re.compile(r"""\b(10\.\d{4,9}/[^\s<>"']+)""")
 _TAG = re.compile(r"<[^>]+>")
+MAX_RECORD_AUTHORS = 50
+
+
+def _cap_authors(names: list[str], limit: int = MAX_RECORD_AUTHORS) -> list[str]:
+    """Keep up to ``limit`` leading authors plus the final (senior/corresponding) author."""
+    cleaned: list[str] = []
+    for raw in names:
+        name = re.sub(r"\s+", " ", raw).strip()
+        if name:
+            cleaned.append(name)
+    if len(cleaned) <= limit:
+        return cleaned
+    head = cleaned[:limit]
+    last = cleaned[-1]
+    if last not in head:
+        head.append(last)
+    return head
+
+
+def _pubmed_authors(node: ET.Element, xpath: str) -> list[str]:
+    out: list[str] = []
+    for author in node.findall(xpath):
+        last = _text(author.find("LastName")) or _text(author.find("CollectiveName"))
+        if last:
+            out.append(last)
+    return _cap_authors(out)
 
 
 def _text(el: ET.Element | None) -> str | None:
@@ -117,6 +143,7 @@ def parse_pubmed(xml: str) -> dict[str, Record]:
             animals="Animals" in mesh,
             retracted="Retracted Publication" in pub_types,
             retraction_doi=_retraction_doi(art),
+            authors=_pubmed_authors(art, ".//Article/AuthorList/Author"),
         )
     for book_art in root.iter("PubmedBookArticle"):
         doc = book_art.find("BookDocument")
@@ -177,6 +204,7 @@ def parse_pubmed(xml: str) -> dict[str, Record]:
             animals="Animals" in mesh,
             retracted="Retracted Publication" in pub_types,
             retraction_doi=_retraction_doi(book_art),
+            authors=_pubmed_authors(doc, ".//AuthorList/Author"),
         )
     return out
 
@@ -243,6 +271,13 @@ def _crossref_record(msg: dict) -> Record:
         ident = (entry.get("id") or entry.get("DOI") or entry.get("doi") or "").lower()
         if ident and (entry.get("id-type") == "doi" or ident.startswith("10.")):
             retraction_doi = ident or retraction_doi
+    cr_authors: list[str] = []
+    for entry in msg.get("author") or []:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("family") or entry.get("name")
+        if isinstance(name, str) and name.strip():
+            cr_authors.append(name)
     return Record(
         source="crossref",
         title=clean_markup((msg.get("title") or [None])[0]),
@@ -252,6 +287,7 @@ def _crossref_record(msg: dict) -> Record:
         abstract=clean_markup(msg.get("abstract")),
         retracted=retracted,
         retraction_doi=retraction_doi,
+        authors=_cap_authors(cr_authors),
     )
 
 
@@ -289,6 +325,15 @@ def _openalex_record(item: dict) -> Record:
     ids = item.get("ids") or {}
     pmid_m = re.search(r"(\d+)/?$", str(ids.get("pmid") or ""))
     pmcid_m = re.search(r"(?:pmc)?(\d+)/?$", str(ids.get("pmcid") or ""), re.IGNORECASE)
+    oa_authors: list[str] = []
+    for authorship in item.get("authorships") or []:
+        if not isinstance(authorship, dict):
+            continue
+        author_obj = authorship.get("author") or {}
+        if isinstance(author_obj, dict):
+            disp = author_obj.get("display_name")
+            if isinstance(disp, str) and disp.strip():
+                oa_authors.append(disp)
     return Record(
         source="openalex",
         title=clean_markup(item.get("title") or item.get("display_name")),
@@ -299,6 +344,7 @@ def _openalex_record(item: dict) -> Record:
         pmcid=_norm_pmcid(f"PMC{pmcid_m.group(1)}") if pmcid_m else None,
         abstract=reconstruct_abstract(item.get("abstract_inverted_index")),
         retracted=bool(item.get("is_retracted")),
+        authors=_cap_authors(oa_authors),
     )
 
 
@@ -328,6 +374,9 @@ def parse_arxiv(xml: str) -> dict[str, Record]:
             if len(raw) >= 4 and raw[:4].isdigit() and int(raw[:4]) not in years:
                 years.append(int(raw[:4]))
         doi_raw = (entry.findtext(f"{_ARXIV_NS}doi") or "").strip().lower() or None
+        ax_authors = [
+            name for a in entry.findall(f"{_ATOM_NS}author") if (name := _text(a.find(f"{_ATOM_NS}name")))
+        ]
         out[aid] = Record(
             source="arxiv",
             title=_text(entry.find(f"{_ATOM_NS}title")),
@@ -336,6 +385,7 @@ def parse_arxiv(xml: str) -> dict[str, Record]:
             doi=doi_raw,
             arxiv=aid,
             abstract=_text(entry.find(f"{_ATOM_NS}summary")),
+            authors=_cap_authors(ax_authors),
         )
     return out
 
@@ -705,6 +755,7 @@ class Lookup:
                     pmcid=cr.pmcid or oa.pmcid,
                     abstract=cr.abstract or oa.abstract,
                     retracted=cr.retracted or oa.retracted,
+                    authors=cr.authors or oa.authors,
                 )
             else:
                 self._cache[("doi", d)] = cr

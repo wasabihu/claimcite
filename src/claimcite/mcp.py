@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -12,7 +11,7 @@ from typing import Any, BinaryIO
 
 from . import __version__
 from .check import check_documents, check_text
-from .report import to_json, to_markdown
+from .report import to_agent, to_json, to_markdown
 from .sources import Lookup
 from .workspace import (
     CANNOT_READ,
@@ -22,7 +21,9 @@ from .workspace import (
     OUTSIDE_ALLOWED_ROOT,
     UNSUPPORTED_FILE,
     format_documents_report,
+    load_companion_bibs,
     make_default_lookup,
+    read_regular_document,
 )
 from .xerj import xerj_config_from_env
 
@@ -30,7 +31,7 @@ SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL = "2024-11-05"
 
 _COMMON_OPTIONS = {
-    "format": {"type": "string", "enum": ["md", "json"], "default": "md"},
+    "format": {"type": "string", "enum": ["md", "json", "agent"], "default": "md"},
     "lang": {"type": "string", "enum": ["en", "zh"], "default": "en"},
     "web": {
         "type": "boolean",
@@ -80,11 +81,12 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "check_files",
         "description": (
-            "Verify citations in one or more local Markdown/text files or folders against PubMed, "
-            "Crossref, OpenAlex, arXiv, OA full text, and process-configured local XERJ spans. "
-            "When CLAIMCITE_ALLOWED_ROOT is configured in the server environment, paths are confined "
-            "to those directories. Returns a Markdown or JSON report covering existence, retractions, "
-            "title/year match, quotes, and numbered/footnote consistency."
+            "Verify citations in one or more local Markdown, text, BibTeX (.bib), or LaTeX (.tex) "
+            "files or folders against PubMed, Crossref, OpenAlex, arXiv, OA full text, and "
+            "process-configured local XERJ spans. When CLAIMCITE_ALLOWED_ROOT is configured in "
+            "the server environment, paths (including companion .bib files) are confined to those "
+            "directories. Returns a Markdown, JSON, or compact agent report covering existence, "
+            "retractions, title/year/author match, quotes, and citation consistency."
         ),
         "inputSchema": {
             "type": "object",
@@ -93,7 +95,7 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "array",
                     "items": {"type": "string"},
                     "minItems": 1,
-                    "description": "File paths or directories containing .md, .markdown, or .txt files.",
+                    "description": "File paths or directories containing .md, .markdown, .txt, .bib, or .tex files.",
                 },
                 **_COMMON_OPTIONS,
             },
@@ -180,27 +182,7 @@ def _mcp_documents(dir_path: str) -> list[str]:
 
 
 def _read_regular_document(resolved: Path, display_path: str, lang: str) -> tuple[str | None, str | None]:
-    flags = os.O_RDONLY
-    if hasattr(os, "O_NOFOLLOW"):
-        flags |= os.O_NOFOLLOW
-    if hasattr(os, "O_NONBLOCK"):
-        flags |= os.O_NONBLOCK
-    fd = -1
-    try:
-        fd = os.open(resolved, flags)
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            return None, UNSUPPORTED_FILE[lang].format(path=display_path)
-        fh = os.fdopen(fd, "r", encoding="utf-8")
-        fd = -1
-        with fh:
-            return fh.read(), None
-    except (OSError, UnicodeDecodeError) as exc:
-        reason = exc.strerror if isinstance(exc, OSError) and exc.strerror else type(exc).__name__
-        return None, CANNOT_READ[lang].format(path=display_path, reason=reason)
-    finally:
-        if fd >= 0:
-            os.close(fd)
+    return read_regular_document(resolved, display_path, lang)
 
 
 class MCPServer:
@@ -267,8 +249,8 @@ class MCPServer:
 
         fmt = arguments.get("format", "md")
         lang = arguments.get("lang", "en")
-        if fmt not in ("md", "json"):
-            return _tool_error("Invalid 'format': expected 'md' or 'json'.", req_id)
+        if fmt not in ("md", "json", "agent"):
+            return _tool_error("Invalid 'format': expected 'md', 'json', or 'agent'.", req_id)
         if lang not in ("en", "zh"):
             return _tool_error("Invalid 'lang': expected 'en' or 'zh'.", req_id)
 
@@ -286,7 +268,12 @@ class MCPServer:
             if not isinstance(text, str):
                 return _tool_error("Invalid 'text': expected a string.", req_id)
             findings = check_text(text, lookup, web=web, search=search)
-            out = to_json(findings) if fmt == "json" else to_markdown(findings, lang)
+            if fmt == "json":
+                out = to_json(findings)
+            elif fmt == "agent":
+                out = to_agent({"-": findings})
+            else:
+                out = to_markdown(findings, lang)
             return _tool_ok(out, req_id)
 
         raw_paths = arguments.get("paths")
@@ -350,6 +337,10 @@ class MCPServer:
                     return _tool_error(err, req_id)
                 assert content is not None
                 texts[path] = content
+
+        texts, bib_err = load_companion_bibs(texts, lang=lang, allowed_roots=allowed_roots)
+        if bib_err is not None:
+            return _tool_error(bib_err, req_id)
 
         several = len(texts) > 1 or any_dir
         results = check_documents(texts, lookup, web=web, search=search)

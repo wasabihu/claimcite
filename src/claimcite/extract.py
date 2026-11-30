@@ -113,6 +113,184 @@ _NARRATIVE_CITE = re.compile(
     r"(?:\s+(?:et\s+al\.?|等|(?:&|and)\s+[A-ZÀ-ÖØ-Þ][\w'’-]{1,30}))?"
     r"\s*[\(（]((?:1[89]|20)\d{2})[a-z]?[\)）]"
 )
+_AUTHOR_STOP_WORDS = frozenset(
+    {
+        "see",
+        "in",
+        "the",
+        "for",
+        "from",
+        "with",
+        "and",
+        "or",
+        "by",
+        "of",
+        "to",
+        "on",
+        "at",
+        "as",
+        "a",
+        "an",
+        "table",
+        "figure",
+        "fig",
+        "box",
+        "section",
+        "chapter",
+        "appendix",
+        "study",
+        "trial",
+        "report",
+        "guideline",
+        "guidelines",
+        "review",
+        "analysis",
+        "meta",
+        "evidence",
+        "data",
+        "results",
+        "summary",
+        "note",
+        "notes",
+        "draft",
+        "source",
+        "sources",
+        "reference",
+        "references",
+        "citation",
+        "citations",
+        "paper",
+        "article",
+        "journal",
+        "update",
+        "erratum",
+        "retraction",
+        "clinical",
+        "daily",
+        "new",
+        "prior",
+        "earlier",
+        "recent",
+        "current",
+        "who",
+        "cdc",
+        "fda",
+        "nih",
+        "nice",
+        "ema",
+        "unesco",
+        "unicef",
+        "lancet",
+        "nature",
+        "science",
+        "jama",
+        "bmj",
+        "nejm",
+        "editors",
+        "editor",
+        "author",
+        "authors",
+        "group",
+        "team",
+        "panel",
+        "committee",
+        "board",
+        "council",
+        "world",
+        "national",
+        "american",
+        "european",
+        "international",
+        "institute",
+        "center",
+        "centre",
+        "university",
+        "ministry",
+        "department",
+        "agency",
+        "office",
+        "commission",
+        "foundation",
+        "association",
+        "society",
+        "academy",
+        "college",
+        "organization",
+        "organisation",
+        "aspree",
+        "sprint",
+    }
+)
+_SURNAME_PART = r"(?:(?:van|von|de|del|della|der|di|du|la|le|st\.?|al|el|mc|mac)\s+)?[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’-]{1,28}"
+_INITIALS_PART = r"(?:[A-Z]\.?(?:\s*[A-Z]\.?){0,3})"
+_AUTHOR_WITH_INIT_RE = re.compile(
+    rf"^(?:({_SURNAME_PART})\s*,\s*{_INITIALS_PART}|({_SURNAME_PART})\s+{_INITIALS_PART})$"
+)
+_SINGLE_SURNAME_RE = re.compile(rf"^({_SURNAME_PART})$")
+_ET_AL_TAIL = re.compile(r"(?:,\s*|\s+)(?:et\s+al\.?|等)\s*$", re.IGNORECASE)
+_CLAUSE_BREAK_FOR_AUTHOR = re.compile(r"[。！？!?；;:\n]|(?<!\b[A-Z])(?<!\bet al)\.\s+")
+
+
+def _parse_author_list(raw: str, *, allow_bare_surname: bool = False) -> list[str]:
+    """Conservatively extract stated author surnames from an author block."""
+    cand = LIST_MARK.sub("", raw, count=1).replace("*", "").replace("_", "").strip()
+    cand = LEADING_NOISE.sub("", cand).strip(" ,.;:")
+    if not cand or len(cand) > 200 or any(ch in cand for ch in '"\'“”「」()[]{}<>/@0123456789'):
+        return []
+    has_et_al = bool(_ET_AL_TAIL.search(cand))
+    if has_et_al:
+        cand = _ET_AL_TAIL.sub("", cand).strip(" ,.;:")
+        if not cand:
+            return []
+
+    # Split "Last, F., Other, G." vs "Kim Y, Je Y" vs "Smith & Jones".
+    tokens: list[str] = []
+    # Normalize " & " / " and " into commas when not part of a single phrase.
+    norm_cand = re.sub(r"\s*(?:&|\band\b)\s*", ", ", cand)
+    raw_parts = [p.strip() for p in re.split(r"\s*[,;、]\s*", norm_cand) if p.strip()]
+    if not raw_parts:
+        return []
+
+    # Re-combine "Surname" + "D." / "J. A." pairs produced by APA "Kahneman, D.".
+    merged: list[str] = []
+    i = 0
+    while i < len(raw_parts):
+        cur = raw_parts[i]
+        if i + 1 < len(raw_parts) and re.fullmatch(_INITIALS_PART, raw_parts[i + 1]):
+            merged.append(f"{cur}, {raw_parts[i + 1]}")
+            i += 2
+        else:
+            merged.append(cur)
+            i += 1
+
+    # Require all entries to look like person names to avoid capturing prose clauses or titles.
+    for item in merged:
+        m = _AUTHOR_WITH_INIT_RE.match(item)
+        if m:
+            surname = (m.group(1) or m.group(2) or "").strip()
+        elif (has_et_al or allow_bare_surname) and (sm := _SINGLE_SURNAME_RE.match(item)):
+            surname = sm.group(1).strip()
+        else:
+            return []
+        if surname.lower() in _AUTHOR_STOP_WORDS:
+            return []
+        if surname not in tokens:
+            tokens.append(surname)
+    return tokens
+
+
+def _extract_stated_authors(seg: str, year_m: re.Match | None) -> list[str]:
+    if year_m is None:
+        return []
+    prefix = seg[: year_m.start()].strip()
+    if not prefix:
+        return []
+    tail = _CLAUSE_BREAK_FOR_AUTHOR.split(prefix)[-1].strip()
+    if not tail:
+        return []
+    after_year = seg[year_m.end() :].lstrip()
+    allow_bare = after_year.startswith(".") and len(tail.split()) <= 3
+    return _parse_author_list(tail, allow_bare_surname=allow_bare)
 
 
 @dataclass
@@ -286,7 +464,7 @@ def _first_clause(tail: str, has_next_hit: bool) -> str:
     return "" if has_next_hit else tail
 
 
-def _describe(segment: str) -> tuple[int | None, str | None, list[str], str]:
+def _describe(segment: str) -> tuple[int | None, str | None, list[str], str, list[str]]:
     seg = LEADING_NOISE.sub("", segment).rstrip(" <[(")
     year_m = YEAR_RE.search(seg)
     title_m = TITLE_RE.search(seg)
@@ -298,7 +476,8 @@ def _describe(segment: str) -> tuple[int | None, str | None, list[str], str]:
     quotes = _quotes_before(seg, 0, len(seg))
     if title and any(title == q or q in title for q in quotes):
         title = None
-    return (int(year_m.group(1)) if year_m else None), title or None, quotes, seg.strip()
+    authors = _extract_stated_authors(seg, year_m)
+    return (int(year_m.group(1)) if year_m else None), title or None, quotes, seg.strip(), authors
 
 
 def extract_references(text: str) -> list[Reference]:
@@ -334,7 +513,7 @@ def extract_references(text: str) -> list[Reference]:
         hits.sort()
         prev_end = 0
         for idx, (start, end, kind, ident) in enumerate(hits):
-            year, title, quotes, ctx = _describe(line[prev_end:start])
+            year, title, quotes, ctx, authors = _describe(line[prev_end:start])
             next_start = hits[idx + 1][0] if idx + 1 < len(hits) else len(line)
             right = _first_clause(line[end:next_start], has_next_hit=(idx + 1 < len(hits)))
             consumed_right = 0
@@ -346,7 +525,7 @@ def extract_references(text: str) -> list[Reference]:
                     quotes = rq
                     consumed_right = len(right)
             lineno = blk.char_lines[start] if start < len(blk.char_lines) else blk.start_line
-            ref = Reference(kind, ident, lineno, year, title, quotes, ctx)
+            ref = Reference(kind, ident, lineno, year, title, quotes, ctx, authors=authors)
             refs.append(ref)
             block_first_ref.setdefault(b_idx, ref)
             prev_end = end + consumed_right
@@ -361,9 +540,13 @@ def extract_references(text: str) -> list[Reference]:
         year_m = ANY_YEAR.search(entry)
         if len(entry) < 20 or not year_m:
             continue
-        stated_year, title, quotes, ctx = _describe(entry)
+        stated_year, title, quotes, ctx, authors = _describe(entry)
         if not title:
             title, quotes = _text_title(entry, quotes)
+        if not authors:
+            parts = re.split(r"\.\s+", entry)
+            if len(parts) >= 3 and AUTHORS_END.search(parts[0].strip()):
+                authors = _parse_author_list(parts[0].strip())
         year = stated_year or int(year_m.group(1))
         ref = Reference(
             "text",
@@ -374,6 +557,7 @@ def extract_references(text: str) -> list[Reference]:
             quotes,
             ctx,
             book=_looks_like_book(entry, title),
+            authors=authors,
         )
         refs.append(ref)
         block_first_ref.setdefault(b_idx, ref)

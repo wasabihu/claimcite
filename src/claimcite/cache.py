@@ -66,12 +66,19 @@ class CachedHttp:
         return self.cache_dir / DB_NAME
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(self.db_path, timeout=5.0)
+        db = sqlite3.connect(self.db_path, timeout=5.0)
+        db.execute("PRAGMA busy_timeout = 5000")
+        return db
 
     def _init_db(self) -> None:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         db = self._connect()
         try:
+            try:
+                db.execute("PRAGMA journal_mode = WAL")
+                db.execute("PRAGMA synchronous = NORMAL")
+            except sqlite3.OperationalError:
+                pass  # Some read-only/network filesystems disallow WAL; fall back silently.
             db.execute(
                 "CREATE TABLE IF NOT EXISTS responses ("
                 "url TEXT PRIMARY KEY, body BLOB NOT NULL, fetched_at REAL NOT NULL)"
@@ -80,6 +87,11 @@ class CachedHttp:
             db.commit()
         finally:
             db.close()
+
+    @staticmethod
+    def _is_transient_lock(error: sqlite3.Error) -> bool:
+        msg = str(error).lower()
+        return isinstance(error, sqlite3.OperationalError) and ("locked" in msg or "busy" in msg)
 
     def __call__(self, url: str) -> str:
         if not self.enabled:
@@ -105,7 +117,8 @@ class CachedHttp:
             finally:
                 db.close()
         except sqlite3.Error as e:
-            self._disable(e)
+            if not self._is_transient_lock(e):
+                self._disable(e)
             return None
         if row is None or time.time() - row[1] > self.ttl:
             return None
@@ -133,4 +146,5 @@ class CachedHttp:
             finally:
                 db.close()
         except sqlite3.Error as e:
-            self._disable(e)
+            if not self._is_transient_lock(e):
+                self._disable(e)

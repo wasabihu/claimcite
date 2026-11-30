@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 (2026-11-30)
+
+- **Conservative author cross-checking**: verify stated author surnames against PubMed, Crossref, arXiv (and OpenAlex when authorships are present) with zero extra network requests, capping consortium lists to the first 50 plus senior author, folding accents/compound/hyphenated/collective names, and reporting swapped authors as `warning` (never false-alarming on missing metadata or cross-script CJK citations).
+- **Native BibTeX (`.bib`) & LaTeX (`.tex`) support with LFI confinement**: added a lazily imported, linear-time `O(n)` single-pass BibTeX parser (`10 MiB` and `64`-depth caps, `@string` single-level macros, LaTeX accent decoding) plus safe relative `\bibliography`/`\addbibresource` and inline `thebibliography` linking for dangling `\cite` and uncited-entry detection (honoring `\nocite{*}`, comments, `verbatim`/`lstlisting`, and shared `.bib` files). Never follows `\input`/`\include` and blocks `..`, absolute paths, and escaping or non-`.bib` symlinks fail-closed across both CLI and MCP (`O_NOFOLLOW | O_NONBLOCK` + `S_ISREG` + `CLAIMCITE_ALLOWED_ROOT`).
+- **Incremental `--diff` gating, SARIF 2.1.0, GitHub PR annotations & compact `--format agent`**: CLI-only `--diff [BASE_REF]` (never exposed to MCP, `shell=False`, option-injection guarded, `merge-base`-aware, Unicode-safe via `core.quotepath=false`) skips network lookups for untouched lines; single-pass `--sarif-out` and `--github-annotations` power `action.yml` without repeating requests; `--format agent` (CLI + MCP) emits token-efficient JSON sanitized against ANSI/control-character prompt injection, paired with a ready-to-use `PostToolUse` hook template in `examples/hooks/`.
+- **Concurrent SQLite WAL cache & expanded 30-case benchmark**: enabled `PRAGMA journal_mode = WAL` + `busy_timeout = 5000` with graceful transient-lock degradation in `cache.py`, expanded the offline recorded-fixture benchmark from 26 to 30 cases (`30/30`, `0` false errors), and added 17 new functional, security, and performance regression tests (`209` total offline tests).
+
 ## 0.7.1 (2026-11-30)
 
 - **MCP `check_files` symlink & root confinement**: prevent symlink suffix-bypass (`fake.md -> ~/.ssh/id_rsa` / `.env` / `/etc/hosts`) and special-file reads by validating resolved target suffixes against `DOCUMENT_SUFFIXES` and opening canonical targets with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` + `stat.S_ISREG`.

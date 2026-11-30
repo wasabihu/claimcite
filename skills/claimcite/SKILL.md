@@ -17,15 +17,22 @@ Use `claimcite` to verify that every citation in a draft actually exists, matche
 ### Option 1 — CLI (no API key required)
 
 ```bash
-# Check one or more files (English or Chinese Markdown report)
+# Check one or more files (English or Chinese Markdown report; supports .md, .txt, .bib, .tex)
 claimcite check draft.md
-claimcite check draft.md --lang zh
+claimcite check paper.tex --lang zh
+
+# Incremental git diff mode (only checks added/modified lines & referenced entries)
+claimcite check --diff origin/main
 
 # Fast mode: check DOIs, PMIDs, arXiv IDs, and reference lists (skip ordinary web pages)
 claimcite check draft.md --no-web
 
-# Machine-readable JSON (good for automated pipelines)
+# Compact machine-readable agent output (token-efficient, ANSI/control-char sanitized)
+claimcite check draft.md --format agent
+
+# Machine-readable JSON or SARIF 2.1.0 (for scripts, CI, and Code Scanning)
 claimcite check draft.md --format json
+claimcite check paper.tex --format sarif
 
 # Verify local xerj:// evidence spans (loopback-only by default; never cached to SQLite)
 claimcite check draft.md --xerj-url http://127.0.0.1:9200

@@ -16,9 +16,10 @@ class Reference:
     quotes: list[str] = dc_field(default_factory=list)  # text the author says comes from the source
     context: str = ""  # the citation text this was parsed from
     book: bool = False  # a written-out reference that looks like a book (no volume or pages)
-    label: str | None = None  # label in a numbered/footnote list ("1", "^note")
+    label: str | None = None  # label in a numbered/footnote list ("1", "^note") or BibTeX key
     used_lines: list[int] = dc_field(default_factory=list)  # body line numbers citing [label]
-    uncited: bool = False  # True when a numbered/footnote entry is never cited in the text
+    uncited: bool = False  # True when a numbered/footnote/BibTeX entry is never cited in the text
+    authors: list[str] = dc_field(default_factory=list)  # author names/surnames as stated in document
 
 
 @dataclass
@@ -39,6 +40,7 @@ class Record:
     animals: bool = False
     retracted: bool = False
     retraction_doi: str | None = None
+    authors: list[str] = dc_field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,7 @@ class Finding:
     record: Record | None = None
     title_match: str = "not_stated"  # match | partial | mismatch | not_stated | not_comparable | unknown
     year_match: bool | None = None
+    author_match: str = "not_stated"  # match | mismatch | not_stated | not_comparable | unknown
     quotes: list[tuple[str, bool | None]] = dc_field(default_factory=list)
     fulltext_checked: bool = False
     evidence: Evidence | None = None

@@ -34,8 +34,9 @@ $ claimcite check examples/sample.md --lang zh
 |---|---|
 | DOI / PMID / arXiv 编号是否存在 | doi.org 句柄接口（覆盖所有 DOI 注册机构）、PubMed、arXiv Atom 接口（含 `10.48550/arXiv.*`） |
 | 论文是否已被撤稿 | PubMed `Retracted Publication` / `RetractionIn`、Crossref `updated-by` 与 `relation.is-retracted-by`、OpenAlex `is_retracted` |
-| 文中写的标题和编号对应的文献是否一致 | 先查 PubMed，再查 Crossref / OpenAlex 或 arXiv，模糊匹配（自动剥离出版商 `RETRACTED:` 前缀） |
-| 年份是否一致（允许差一年：网络首发和印刷出版常差一年） | 同上（arXiv 同时核对首版与更新年份） |
+| 标题与年份是否一致 | 先查 PubMed，再查 Crossref / OpenAlex 或 arXiv，标题模糊匹配（剥离 `RETRACTED:` 前缀），年份允许 ±1 年容差 |
+| 作者是否与该编号对应 | 自动核对 PubMed / Crossref / arXiv 登记作者（兼容变音符号、复姓、连字符与集体作者；张冠李戴报 `warning`，无作者元数据时不误报） |
+| LaTeX / BibTeX（`.tex`、`.bib`）引用核查 | `O(n)` 线性状态机解析 `.bib` 并安全联动相对路径 `\bibliography`/`\addbibresource` 与内嵌 `thebibliography`（检测悬空 `\cite` 与未引条目，支持 `\nocite{*}`，永不跟随 `\input`/`\include`） |
 | 引号（`"…"`、`“…”`、`「…」`）里的原文是否出现在摘要中 | PubMed / Crossref / OpenAlex（`abstract_inverted_index` 还原）/ arXiv 摘要；未命中时按需回退核查开放获取全文（PubMed Central、Europe PMC） |
 | 研究类型：荟萃分析、随机对照试验、观察性研究、动物研究等 | PubMed 的文献类型和 MeSH 主题词 |
 | 网页链接能否打开、是否包含引号里的原文 | 抓取页面（遵守 `robots.txt`）、剥离 HTML、规范化空白 |
@@ -55,8 +56,11 @@ $ claimcite check examples/sample.md --lang zh
 
 ```bash
 pipx install claimcite                   # 或 uv tool install claimcite
-claimcite check 文章.md --lang zh     # 中文报告
-claimcite check 文章.md --format json # 给脚本和 CI 用
+claimcite check 文章.md --lang zh        # 中文报告（同时支持 .bib 与 .tex）
+claimcite check 文章.md --format json    # 给脚本和 CI 用
+claimcite check --diff origin/main       # 增量检查：仅查本次 Git 改动行及其引用的文献
+claimcite check paper.tex --format sarif # 输出 SARIF 2.1.0 供 GitHub Code Scanning 使用
+claimcite check draft.md --format agent  # 面向 AI Agent 的超紧凑修复输出
 ```
 
 只要有一条引用出错，退出码就是 1，可以直接放进 CI 当检查关卡（用 `--fail-on warning|never` 调整严格程度）。设置环境变量 `NCBI_API_KEY` 可以提高 PubMed 的访问频率上限；OpenAlex 免 Key 开箱可用（`OPENALEX_API_KEY` 与 `OPENALEX_MAILTO` 为可选配置）。
@@ -97,7 +101,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wasabihu/claimcite@v0.7.1
+      - uses: wasabihu/claimcite@v0.8.0
         with:
           files: "docs/**/*.md"  # 默认：所有 Markdown 文件
           fail-on: error         # 也可以是 warning、never
@@ -114,7 +118,7 @@ jobs:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.7.1
+    rev: v0.8.0
     hooks:
       - id: claimcite
         # args: [--no-web]   # 更快：不抓普通网页链接
@@ -137,11 +141,11 @@ repos:
 }
 ```
 
-配套的 Agent 技能说明见 [`skills/claimcite/SKILL.md`](skills/claimcite/SKILL.md)。如需将 `check_files` 限制在指定工作区目录内，可在 MCP 服务端进程环境变量中设置 `CLAIMCITE_ALLOWED_ROOT`（支持以系统路径分隔符 `os.pathsep` 配置多个目录）；完整威胁模型与安全边界见 [SECURITY.md](SECURITY.md)。
+配套的 Agent 技能说明见 [`skills/claimcite/SKILL.md`](skills/claimcite/SKILL.md)，Claude Code / Cursor / Codex 写入自动拦截 `PostToolUse` 钩子模板见 [`examples/hooks/`](examples/hooks/claude-code-settings.json)。如需将 `check_files` 限制在指定工作区目录内，可在 MCP 服务端进程环境变量中设置 `CLAIMCITE_ALLOWED_ROOT`（支持以系统路径分隔符 `os.pathsep` 配置多个目录）；完整威胁模型与安全边界见 [SECURITY.md](SECURITY.md)。
 
 ### 离线评测基准
 
-运行基于真实录制 API 响应的 26 条离线基准集（无需联网）：
+运行基于真实录制 API 响应的 30 条离线基准集（无需联网）：
 
 ```bash
 uv run python benchmarks/run.py
@@ -159,9 +163,10 @@ uv run python benchmarks/run.py
 - [ ] **更多数据源**：Semantic Scholar、知网/万方元数据（已支持 `OpenAlex`、`arXiv` 与 DataCite `10.48550/arXiv.*`）
 - [x] **全文**：在开放获取的全文里找引文（PubMed Central、Europe PMC），不只看摘要
 - [ ] **支持度判断**：文献是否支持这句话？做成可插拔的模型判断，优先支持本地模型
-- [x] **基准测试集**：内置 [`benchmarks/`](benchmarks/README.md) 26 条真实录制离线评测集（欢迎补充更多公开语料）
-- [x] **编号引用**：`[1]`、`[1-3]` 和脚注 `[^1]` 对应到文末参考文献（含悬空编号与未引用条目检查）
-- [ ] **更多输入格式**：BibTeX，以及 Word / PDF 输入
+- [x] **基准测试集**：内置 [`benchmarks/`](benchmarks/README.md) 30 条真实录制离线评测集（欢迎补充更多公开语料）
+- [x] **编号与 LaTeX 引用**：`[1]`、`[1-3]`、`[^1]` 与 `\cite{key}` 联动文末参考文献或 `.bib`（含悬空编号与未引用条目检查）
+- [x] **作者交叉校验、BibTeX/LaTeX 与工程闭环**：原生 `.bib`/`.tex` 支持、保守作者姓氏核对、`--diff` Git 增量模式、SARIF 2.1.0、GitHub PR 行内注解、`--format agent` 紧凑输出与 `PostToolUse` Hook 模板
+- [ ] **更多输入格式**：Word / PDF 输入
 - [x] **集成**：GitHub Action、pre-commit 钩子、stdio MCP 服务（`claimcite mcp`）、Agent Skill
 - [ ] 浏览器插件
 - [x] **缓存**：多次运行之间缓存结果（磁盘缓存 30 天，`--no-cache` 可绕过）

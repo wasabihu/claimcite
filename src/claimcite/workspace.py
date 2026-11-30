@@ -3,25 +3,28 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 from collections.abc import Callable
 from pathlib import Path
 
 from .cache import CachedHttp, default_cache_dir
 from .models import Finding
 from .net import http_get
-from .report import to_json, to_markdown
+from .report import to_agent, to_github, to_json, to_markdown
 from .sources import Lookup
 from .xerj import XerjConfig
 
-DOCUMENT_SUFFIXES = {".md", ".markdown", ".txt"}
+DOCUMENT_SUFFIXES = {".md", ".markdown", ".txt", ".bib", ".tex"}
+MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 CANNOT_READ = {"en": "claimcite: cannot read {path}: {reason}", "zh": "claimcite：读不了 {path}：{reason}"}
 NO_DOCUMENTS = {
-    "en": "claimcite: no Markdown or text files in {path}",
-    "zh": "claimcite：{path} 里没有 Markdown 或文本文件",
+    "en": "claimcite: no supported documents (.md, .markdown, .txt, .bib, .tex) in {path}",
+    "zh": "claimcite：{path} 里没有支持的文档（.md、.markdown、.txt、.bib、.tex）",
 }
 UNSUPPORTED_FILE = {
-    "en": "claimcite: unsupported file type {path} (expected .md, .markdown or .txt)",
-    "zh": "claimcite：不支持的文件类型 {path}（仅支持 .md、.markdown 或 .txt）",
+    "en": "claimcite: unsupported file type {path} (expected .md, .markdown, .txt, .bib or .tex)",
+    "zh": "claimcite：不支持的文件类型 {path}（仅支持 .md、.markdown、.txt、.bib 或 .tex）",
 }
 OUTSIDE_ALLOWED_ROOT = {
     "en": "claimcite: path is outside CLAIMCITE_ALLOWED_ROOT: {path}",
@@ -31,6 +34,86 @@ INVALID_ALLOWED_ROOT = {
     "en": "claimcite: CLAIMCITE_ALLOWED_ROOT is invalid or does not point to existing directories",
     "zh": "claimcite：CLAIMCITE_ALLOWED_ROOT 配置无效或目录不存在",
 }
+UNSAFE_BIB_REFERENCE = {
+    "en": "claimcite: unsafe or escaping bibliography reference in {path}: {spec}",
+    "zh": "claimcite：{path} 中的参考文献路径越界或不安全：{spec}",
+}
+
+
+def read_regular_document(
+    resolved: Path,
+    display_path: str,
+    lang: str = "en",
+    *,
+    max_bytes: int = MAX_DOCUMENT_BYTES,
+) -> tuple[str | None, str | None]:
+    """Read a regular UTF-8 document without following symlinks at open time."""
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_NONBLOCK"):
+        flags |= os.O_NONBLOCK
+    fd = -1
+    try:
+        fd = os.open(resolved, flags)
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return None, UNSUPPORTED_FILE[lang].format(path=display_path)
+        if st.st_size > max_bytes:
+            return None, CANNOT_READ[lang].format(path=display_path, reason=f"File exceeds {max_bytes} bytes")
+        fh = os.fdopen(fd, "r", encoding="utf-8")
+        fd = -1
+        with fh:
+            return fh.read(max_bytes + 1), None
+    except (OSError, UnicodeDecodeError) as exc:
+        reason = exc.strerror if isinstance(exc, OSError) and exc.strerror else type(exc).__name__
+        return None, CANNOT_READ[lang].format(path=display_path, reason=reason)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+def load_companion_bibs(
+    texts: dict[str, str],
+    *,
+    lang: str = "en",
+    allowed_roots: tuple[Path, ...] | None = None,
+) -> tuple[dict[str, str], str | None]:
+    """Safely load relative ``.bib`` files declared by ``.tex`` documents in ``texts``.
+
+    Only imports ``claimcite.bibtex`` when at least one ``.tex`` document is present.
+    """
+    tex_items = [(p, body) for p, body in texts.items() if p != "-" and Path(p).suffix.lower() == ".tex"]
+    if not tex_items:
+        return texts, None
+
+    from .bibtex import parse_tex_citations, resolve_companion_bib_paths
+
+    existing_resolved = {
+        Path(p).resolve(strict=False): p for p in texts if p != "-"
+    }
+    merged = dict(texts)
+    for tex_path_str, body in tex_items:
+        tex_info = parse_tex_citations(body)
+        if not tex_info.bib_specs:
+            continue
+        safe_paths, rejected = resolve_companion_bib_paths(
+            Path(tex_path_str), tex_info.bib_specs, allowed_roots=allowed_roots
+        )
+        if rejected:
+            return merged, UNSAFE_BIB_REFERENCE[lang].format(path=tex_path_str, spec=rejected[0])
+        for cand in safe_paths:
+            resolved = cand.resolve(strict=False)
+            if resolved in existing_resolved:
+                continue
+            display = str(cand)
+            content, err = read_regular_document(resolved, display, lang)
+            if err is not None:
+                return merged, err
+            assert content is not None
+            merged[display] = content
+            existing_resolved[resolved] = display
+    return merged, None
 
 
 def documents(path: str) -> list[str]:
@@ -63,8 +146,23 @@ def format_documents_report(
     fmt: str = "md",
     lang: str = "en",
     several: bool = False,
+    base_dir: Path | None = None,
 ) -> str:
+    if fmt == "agent":
+        return to_agent(results)
+    if fmt == "github":
+        return to_github(results, lang)
+    if fmt == "sarif":
+        from .sarif import to_sarif
+
+        return to_sarif(results, lang=lang, base_dir=base_dir)
     if fmt == "json":
+        if not results:
+            return json.dumps(
+                {"summary": {"ok": 0, "warning": 0, "error": 0, "unchecked": 0}, "files": []},
+                ensure_ascii=False,
+                indent=2,
+            )
         reports = [{"path": path, **json.loads(to_json(findings))} for path, findings in results.items()]
         if several:
             total = {k: sum(r["summary"][k] for r in reports) for k in reports[0]["summary"]}
@@ -72,6 +170,8 @@ def format_documents_report(
         reports[0].pop("path")
         return json.dumps(reports[0], ensure_ascii=False, indent=2)
 
+    if not results:
+        return to_markdown([], lang)
     sections = []
     for path, findings in results.items():
         body = to_markdown(findings, lang)
