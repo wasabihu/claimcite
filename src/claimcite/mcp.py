@@ -69,6 +69,7 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": {
             "title": "Verify citations in text",
             "readOnlyHint": True,
+            "destructiveHint": False,
             "idempotentHint": True,
             "openWorldHint": True,
         },
@@ -98,6 +99,7 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": {
             "title": "Verify citations in files",
             "readOnlyHint": True,
+            "destructiveHint": False,
             "idempotentHint": True,
             "openWorldHint": True,
         },

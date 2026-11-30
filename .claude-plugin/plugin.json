@@ -1,0 +1,14 @@
+{
+  "name": "claimcite",
+  "version": "0.7.0",
+  "description": "Zero-dependency citation and verbatim quote verification MCP server (DOI, PubMed, Crossref, OpenAlex, arXiv, web links, and local xerj:// byte spans).",
+  "author": {
+    "name": "Wasabi",
+    "url": "https://github.com/wasabihu"
+  },
+  "homepage": "https://wasabihu.github.io/claimcite/",
+  "repository": "https://github.com/wasabihu/claimcite",
+  "license": "MIT",
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills"
+}

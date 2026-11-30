@@ -1,0 +1,12 @@
+{
+  "name": "claimcite",
+  "version": "0.7.0",
+  "description": "Zero-dependency citation and verbatim quote verifier for DOIs, PMIDs, arXiv IDs, web links, retractions, and local xerj:// evidence spans.",
+  "mcpServers": {
+    "claimcite": {
+      "command": "uvx",
+      "args": ["claimcite", "mcp"]
+    }
+  },
+  "contextFileName": "skills/claimcite/SKILL.md"
+}

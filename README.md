@@ -1,8 +1,9 @@
 # claimcite
 
 [![wasabihu/claimcite MCP server](https://glama.ai/mcp/servers/wasabihu/claimcite/badges/score.svg)](https://glama.ai/mcp/servers/wasabihu/claimcite)
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=claimcite&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22claimcite%22%2C%22mcp%22%5D%7D)
 
-**English** · [中文](README.zh-CN.md)
+**English** · [中文](README.zh-CN.md) · [AI Install (`llms-install.md`)](llms-install.md) · [Interactive Docs](https://wasabihu.github.io/claimcite/) · [Engineering Notes](https://wasabihu.github.io/blog/)
 
 Check that every citation in a document is real, points to the paper the text says it does, and actually contains the words quoted from it.
 
@@ -116,7 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wasabihu/claimcite@v0.6.0
+      - uses: wasabihu/claimcite@v0.7.0
         with:
           files: "docs/**/*.md"  # default: every Markdown file
           fail-on: error         # or: warning, never
@@ -132,7 +133,7 @@ The report also appears in the job summary. Runs on Linux and macOS runners.
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.6.0
+    rev: v0.7.0
     hooks:
       - id: claimcite
         # args: [--no-web]   # faster: skip ordinary web links

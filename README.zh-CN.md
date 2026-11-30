@@ -1,8 +1,9 @@
 # claimcite 引用核查
 
 [![wasabihu/claimcite MCP server](https://glama.ai/mcp/servers/wasabihu/claimcite/badges/score.svg)](https://glama.ai/mcp/servers/wasabihu/claimcite)
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=claimcite&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22claimcite%22%2C%22mcp%22%5D%7D)
 
-[English](README.md) · **中文**
+[English](README.md) · **中文** · [AI 自动安装 (`llms-install.md`)](llms-install.md) · [交互式文档](https://wasabihu.github.io/claimcite/) · [技术博客](https://wasabihu.github.io/blog/)
 
 逐条检查文章里的引用：文献是否真的存在，编号是否真的对应文中写的那篇论文，引号里号称原文的句子是否真的出自这篇论文。
 
@@ -96,7 +97,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wasabihu/claimcite@v0.6.0
+      - uses: wasabihu/claimcite@v0.7.0
         with:
           files: "docs/**/*.md"  # 默认：所有 Markdown 文件
           fail-on: error         # 也可以是 warning、never
@@ -113,7 +114,7 @@ jobs:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.6.0
+    rev: v0.7.0
     hooks:
       - id: claimcite
         # args: [--no-web]   # 更快：不抓普通网页链接

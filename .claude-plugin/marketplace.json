@@ -1,0 +1,40 @@
+{
+  "name": "claimcite",
+  "owner": {
+    "name": "Wasabi",
+    "url": "https://github.com/wasabihu"
+  },
+  "description": "Zero-dependency citation and verbatim quote verification MCP server (DOI, PubMed, Crossref, OpenAlex, arXiv, web links, and local xerj:// byte spans).",
+  "plugins": [
+    {
+      "name": "claimcite",
+      "displayName": "claimcite",
+      "source": "./",
+      "description": "Verify that every citation exists, is not retracted, matches its title/year, and contains the quoted words — over CLI, GitHub Action, or read-only MCP.",
+      "version": "0.7.0",
+      "author": {
+        "name": "Wasabi",
+        "url": "https://github.com/wasabihu"
+      },
+      "homepage": "https://wasabihu.github.io/claimcite/",
+      "repository": "https://github.com/wasabihu/claimcite",
+      "license": "MIT",
+      "category": "verification",
+      "keywords": [
+        "mcp",
+        "citations",
+        "fact-checking",
+        "pubmed",
+        "crossref",
+        "xerj",
+        "verification"
+      ],
+      "tags": [
+        "mcp",
+        "citations",
+        "fact-checking",
+        "verification"
+      ]
+    }
+  ]
+}

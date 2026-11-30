@@ -39,6 +39,9 @@ def test_mcp_initialize_notification_ping_and_tools_list():
     }
     listed = srv.handle_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
     assert [t["name"] for t in listed["result"]["tools"]] == [t["name"] for t in TOOLS]
+    for tool in listed["result"]["tools"]:
+        assert tool["annotations"]["readOnlyHint"] is True
+        assert tool["annotations"]["destructiveHint"] is False
 
 
 def test_mcp_check_citations_and_check_files(tmp_path):
