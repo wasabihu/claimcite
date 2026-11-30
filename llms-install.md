@@ -24,9 +24,9 @@ claude mcp add claimcite -- uvx claimcite mcp
 codex mcp add claimcite -- uvx claimcite mcp
 ```
 
-## 2. Optional Local `xerj://` Evidence Verification
+## 2. Optional Environment Hardening (`CLAIMCITE_ALLOWED_ROOT` & Local `xerj://`)
 
-Pass `XERJ_URL` (loopback-only by default) via process environment variables — never as tool arguments:
+Pass optional workspace confinement (`CLAIMCITE_ALLOWED_ROOT`, one or more directories separated by `os.pathsep`) and local XERJ settings (`XERJ_URL`, loopback-only by default) strictly via process environment variables — never as tool arguments:
 
 ```json
 {
@@ -35,12 +35,15 @@ Pass `XERJ_URL` (loopback-only by default) via process environment variables —
       "command": "uvx",
       "args": ["claimcite", "mcp"],
       "env": {
+        "CLAIMCITE_ALLOWED_ROOT": "/path/to/workspace/docs",
         "XERJ_URL": "http://127.0.0.1:9200"
       }
     }
   }
 }
 ```
+
+When `CLAIMCITE_ALLOWED_ROOT` is set, `check_files` enforces fail-closed canonicalized path containment for both direct files and directory walks, rejecting `..` traversal, escaping symlinks, non-regular files, and invalid/nonexistent roots. See [SECURITY.md](SECURITY.md) for the full threat model.
 
 ## Tools Exposed (`readOnlyHint: true`, `destructiveHint: false`)
 

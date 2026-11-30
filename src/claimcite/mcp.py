@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -15,9 +17,10 @@ from .sources import Lookup
 from .workspace import (
     CANNOT_READ,
     DOCUMENT_SUFFIXES,
+    INVALID_ALLOWED_ROOT,
     NO_DOCUMENTS,
+    OUTSIDE_ALLOWED_ROOT,
     UNSUPPORTED_FILE,
-    documents,
     format_documents_report,
     make_default_lookup,
 )
@@ -79,8 +82,9 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Verify citations in one or more local Markdown/text files or folders against PubMed, "
             "Crossref, OpenAlex, arXiv, OA full text, and process-configured local XERJ spans. "
-            "Returns a Markdown or JSON report covering existence, retractions, title/year match, "
-            "quotes, and numbered/footnote consistency."
+            "When CLAIMCITE_ALLOWED_ROOT is configured in the server environment, paths are confined "
+            "to those directories. Returns a Markdown or JSON report covering existence, retractions, "
+            "title/year match, quotes, and numbered/footnote consistency."
         ),
         "inputSchema": {
             "type": "object",
@@ -109,6 +113,94 @@ TOOLS: list[dict[str, Any]] = [
 
 class _FrameParseError(Exception):
     """Malformed JSON or framing on stdin."""
+
+
+class _AllowedRootError(ValueError):
+    """Invalid, empty, or nonexistent CLAIMCITE_ALLOWED_ROOT configuration."""
+
+
+def parse_allowed_roots(environ: Mapping[str, str] | None = None) -> tuple[Path, ...] | None:
+    """Parse CLAIMCITE_ALLOWED_ROOT strictly from process env (os.pathsep-separated dirs).
+
+    Returns None when unset. Raises _AllowedRootError (fail closed) on empty, invalid,
+    nonexistent, or non-directory entries.
+    """
+    env = os.environ if environ is None else environ
+    if "CLAIMCITE_ALLOWED_ROOT" not in env:
+        return None
+    raw = env["CLAIMCITE_ALLOWED_ROOT"]
+    if not raw or not raw.strip():
+        raise _AllowedRootError("CLAIMCITE_ALLOWED_ROOT is empty")
+    entries = [part.strip() for part in raw.split(os.pathsep)]
+    if any(not entry for entry in entries):
+        raise _AllowedRootError("CLAIMCITE_ALLOWED_ROOT contains an empty entry")
+    roots: list[Path] = []
+    for entry in entries:
+        if "\x00" in entry:
+            raise _AllowedRootError("CLAIMCITE_ALLOWED_ROOT contains a NUL byte")
+        try:
+            resolved = Path(entry).expanduser().resolve(strict=True)
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise _AllowedRootError(f"invalid allowed root: {entry}") from exc
+        if not resolved.is_dir():
+            raise _AllowedRootError(f"allowed root is not a directory: {entry}")
+        roots.append(resolved)
+    return tuple(roots)
+
+
+def _resolve_candidate(raw_path: str) -> Path | None:
+    if "\x00" in raw_path:
+        return None
+    try:
+        return Path(raw_path).resolve(strict=False)
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def _is_within_roots(resolved: Path, roots: tuple[Path, ...]) -> bool:
+    return any(resolved.is_relative_to(root) for root in roots)
+
+
+def _mcp_documents(dir_path: str) -> list[str]:
+    """Walk dir_path for Markdown/text files, including matching-suffix symlinks.
+
+    Including symlinks (via lstat before stat) ensures escaping, dangling, or
+    directory-target symlinks inside a walked folder fail closed uniformly instead
+    of being silently skipped.
+    """
+    root = Path(dir_path)
+    found = (
+        f
+        for f in root.rglob("*")
+        if f.suffix.lower() in DOCUMENT_SUFFIXES
+        and not any(part.startswith(".") for part in f.relative_to(root).parts)
+        and (f.is_symlink() or f.is_file())
+    )
+    return sorted(str(f) for f in found)
+
+
+def _read_regular_document(resolved: Path, display_path: str, lang: str) -> tuple[str | None, str | None]:
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_NONBLOCK"):
+        flags |= os.O_NONBLOCK
+    fd = -1
+    try:
+        fd = os.open(resolved, flags)
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return None, UNSUPPORTED_FILE[lang].format(path=display_path)
+        fh = os.fdopen(fd, "r", encoding="utf-8")
+        fd = -1
+        with fh:
+            return fh.read(), None
+    except (OSError, UnicodeDecodeError) as exc:
+        reason = exc.strerror if isinstance(exc, OSError) and exc.strerror else type(exc).__name__
+        return None, CANNOT_READ[lang].format(path=display_path, reason=reason)
+    finally:
+        if fd >= 0:
+            os.close(fd)
 
 
 class MCPServer:
@@ -205,24 +297,61 @@ class MCPServer:
         ):
             return _tool_error("Invalid 'paths': expected a non-empty list of path strings.", req_id)
 
+        try:
+            allowed_roots = parse_allowed_roots()
+        except _AllowedRootError:
+            return _tool_error(INVALID_ALLOWED_ROOT[lang], req_id)
+
         texts: dict[str, str] = {}
+        any_dir = False
         for given in raw_paths:
             if given == "-":
                 return _tool_error("Path '-' (stdin) is reserved for the MCP stdio transport.", req_id)
-            given_path = Path(given)
-            if not given_path.is_dir() and given_path.suffix.lower() not in DOCUMENT_SUFFIXES:
-                return _tool_error(UNSUPPORTED_FILE[lang].format(path=given), req_id)
-            paths = documents(given)
-            if not paths:
-                return _tool_error(NO_DOCUMENTS[lang].format(path=given), req_id)
-            for path in paths:
-                try:
-                    texts[path] = Path(path).read_text(encoding="utf-8")
-                except (OSError, UnicodeDecodeError) as exc:
-                    reason = exc.strerror if isinstance(exc, OSError) and exc.strerror else type(exc).__name__
-                    return _tool_error(CANNOT_READ[lang].format(path=path, reason=reason), req_id)
+            resolved_given = _resolve_candidate(given)
+            if resolved_given is None:
+                if allowed_roots is not None:
+                    return _tool_error(OUTSIDE_ALLOWED_ROOT[lang].format(path=given), req_id)
+                return _tool_error(CANNOT_READ[lang].format(path=given, reason="Invalid path"), req_id)
 
-        several = len(texts) > 1 or any(Path(g).is_dir() for g in raw_paths)
+            if allowed_roots is not None and not _is_within_roots(resolved_given, allowed_roots):
+                return _tool_error(OUTSIDE_ALLOWED_ROOT[lang].format(path=given), req_id)
+
+            try:
+                is_dir = resolved_given.is_dir()
+            except OSError as exc:
+                reason = exc.strerror if exc.strerror else type(exc).__name__
+                return _tool_error(CANNOT_READ[lang].format(path=given, reason=reason), req_id)
+            if is_dir:
+                any_dir = True
+                paths = _mcp_documents(given)
+                if not paths:
+                    return _tool_error(NO_DOCUMENTS[lang].format(path=given), req_id)
+            else:
+                given_path = Path(given)
+                if (
+                    given_path.suffix.lower() not in DOCUMENT_SUFFIXES
+                    or resolved_given.suffix.lower() not in DOCUMENT_SUFFIXES
+                ):
+                    return _tool_error(UNSUPPORTED_FILE[lang].format(path=given), req_id)
+                paths = [given]
+
+            for path in paths:
+                resolved = resolved_given if not is_dir else _resolve_candidate(path)
+                if resolved is None:
+                    if allowed_roots is not None:
+                        return _tool_error(OUTSIDE_ALLOWED_ROOT[lang].format(path=path), req_id)
+                    return _tool_error(CANNOT_READ[lang].format(path=path, reason="Invalid path"), req_id)
+                if allowed_roots is not None and not _is_within_roots(resolved, allowed_roots):
+                    return _tool_error(OUTSIDE_ALLOWED_ROOT[lang].format(path=path), req_id)
+                if resolved.suffix.lower() not in DOCUMENT_SUFFIXES:
+                    return _tool_error(UNSUPPORTED_FILE[lang].format(path=path), req_id)
+                content, err = _read_regular_document(resolved, path, lang)
+                if err is not None:
+                    return _tool_error(err, req_id)
+                assert content is not None
+                texts[path] = content
+
+        several = len(texts) > 1 or any_dir
         results = check_documents(texts, lookup, web=web, search=search)
         return _tool_ok(format_documents_report(results, fmt=fmt, lang=lang, several=several), req_id)
 

@@ -11,7 +11,7 @@
       "displayName": "claimcite",
       "source": "./",
       "description": "Verify that every citation exists, is not retracted, matches its title/year, and contains the quoted words — over CLI, GitHub Action, or read-only MCP.",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "author": {
         "name": "Wasabi",
         "url": "https://github.com/wasabihu"

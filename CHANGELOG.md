@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 (2026-11-30)
+
+- **MCP `check_files` symlink & root confinement**: prevent symlink suffix-bypass (`fake.md -> ~/.ssh/id_rsa` / `.env` / `/etc/hosts`) and special-file reads by validating resolved target suffixes against `DOCUMENT_SUFFIXES` and opening canonical targets with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` + `stat.S_ISREG`.
+- **Optional `CLAIMCITE_ALLOWED_ROOT` workspace sandbox**: enforce fail-closed canonicalized containment (`Path.resolve().is_relative_to(root)`) strictly from process environment variables (`os.pathsep`-separated directories, never exposed as an MCP tool argument) across direct files and directory walks, rejecting `..` traversal, prefix collisions, escaping symlinks (including dangling and directory targets without an existence oracle), and invalid/nonexistent roots with bilingual (EN/ZH) errors.
+- **Security policy & AI-native MCP packaging**: added [`SECURITY.md`](SECURITY.md) (threat model, `net.py` SSRF guards + honest DNS-rebinding TOCTOU and `198.18.0.0/15` TUN notes, `xerj://` loopback/no-redirect/no-cache guarantees, MCP confinement, `Not Tested ≠ Clean`, and private vulnerability reporting), `destructiveHint: false` tool annotations, and AI-native plugin manifests (`.mcp.json`, `gemini-extension.json`, `.claude-plugin/`, `.codex-plugin/`, `llms-install.md`).
+
 ## 0.7.0 (2026-11-25)
 
 - **Zero-dependency local `xerj://` byte-span verification**: verify citations pointing to local XERJ/ES documents (`xerj://<index>/<doc_id>#b=<start>-<end>&f=<field>`) via loopback `_mget`/`_doc` without proxies, redirects, or external dependencies, flagging tampered quotes (`quote_mismatch`) cleanly while preserving the 4-state model.

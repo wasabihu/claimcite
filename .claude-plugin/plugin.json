@@ -1,6 +1,6 @@
 {
   "name": "claimcite",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Zero-dependency citation and verbatim quote verification MCP server (DOI, PubMed, Crossref, OpenAlex, arXiv, web links, and local xerj:// byte spans).",
   "author": {
     "name": "Wasabi",

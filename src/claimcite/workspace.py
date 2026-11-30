@@ -23,6 +23,14 @@ UNSUPPORTED_FILE = {
     "en": "claimcite: unsupported file type {path} (expected .md, .markdown or .txt)",
     "zh": "claimcite：不支持的文件类型 {path}（仅支持 .md、.markdown 或 .txt）",
 }
+OUTSIDE_ALLOWED_ROOT = {
+    "en": "claimcite: path is outside CLAIMCITE_ALLOWED_ROOT: {path}",
+    "zh": "claimcite：路径超出 CLAIMCITE_ALLOWED_ROOT 允许范围：{path}",
+}
+INVALID_ALLOWED_ROOT = {
+    "en": "claimcite: CLAIMCITE_ALLOWED_ROOT is invalid or does not point to existing directories",
+    "zh": "claimcite：CLAIMCITE_ALLOWED_ROOT 配置无效或目录不存在",
+}
 
 
 def documents(path: str) -> list[str]:

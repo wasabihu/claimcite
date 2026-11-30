@@ -1,6 +1,6 @@
 {
   "name": "claimcite",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Zero-dependency citation and verbatim quote verifier for DOIs, PMIDs, arXiv IDs, web links, retractions, and local xerj:// evidence spans.",
   "mcpServers": {
     "claimcite": {
