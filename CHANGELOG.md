@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 (2026-11-30)
+
+- **Offline `corpus://` `MANIFEST.tsv` SHA-256 verification**: verify host-free local corpus citations (`corpus://<pack>/<rel_path_or_id>[#b=... | #c=... | #L...][&sha256=...]`) compatible with VeriCorpus packs using on-demand 64 KiB streaming SHA-256 checks, UTF-8 byte/char/line span matching, `O_NOFOLLOW | O_NONBLOCK` + `S_ISREG` confinement, and zero SQLite cache writes. Corpus roots come strictly from CLI `--corpus-root` or process env `CLAIMCITE_CORPUS_ROOT` (never MCP tool arguments).
+- **Fail-closed opt-in `claimcite.verifiers` plugin protocol**: added a lazily loaded custom URI verifier protocol disabled by default (zero automatic third-party code loading); plugins load only when explicitly allowlisted via CLI `--enable-plugin` or process env `CLAIMCITE_PLUGINS` (never MCP tool arguments) and cannot override reserved built-in schemes (`doi`, `pmid`, `arxiv`, `url`, `http`, `https`, `xerj`, `corpus`, `text`, `marker`).
+- **Tamper-evident audit bundles (`--bundle` & `claimcite verify-bundle`)**: export canonical JSON SHA-256 sealed proof bundles (`claimcite.bundle/v1`) storing document digests (never raw private documents) alongside VeriCompile-aligned `evidence_spans`, and verify both bundle integrity and untouched source documents offline via `claimcite verify-bundle [--check-docs]`.
+- **Zero-backend live browser playground & SARIF `CC007`**: upgraded `docs/index.html` into a zero-backend CORS playground (dark/light themes, bilingual EN/ZH, DOM `textContent`-only XSS safety) and added SARIF rule `CC007` (`CorpusIntegrityError`) plus 5 comprehensive new test suites (`214` offline tests total, `56.8 ms` cold start preserved).
+
 ## 0.8.0 (2026-11-30)
 
 - **Conservative author cross-checking**: verify stated author surnames against PubMed, Crossref, arXiv (and OpenAlex when authorships are present) with zero extra network requests, capping consortium lists to the first 50 plus senior author, folding accents/compound/hyphenated/collective names, and reporting swapped authors as `warning` (never false-alarming on missing metadata or cross-script CJK citations).

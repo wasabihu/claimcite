@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>claimcite v0.8.0 — Zero-dependency citation audit CLI, MCP server &amp; live browser checker</title>
+  <title>claimcite v0.9.0 — Zero-dependency citation audit CLI, MCP server &amp; live browser checker</title>
   <meta name="description" content="Verify citations directly in your browser (zero backend) or via CLI, GitHub Action, and stdio MCP. Catch fabricated DOIs, swapped authors, retracted papers, broken BibTeX/LaTeX, and misquoted text.">
-  <meta property="og:title" content="claimcite v0.8.0 — Verify every citation before it ships">
+  <meta property="og:title" content="claimcite v0.9.0 — Verify every citation before it ships">
   <meta property="og:description" content="Zero-dependency Python CLI, stdio MCP server, and zero-backend browser playground for DOIs, PMIDs, arXiv, BibTeX/LaTeX, retractions, and quotes.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://wasabihu.github.io/claimcite/">
@@ -580,7 +580,7 @@
     <div class="wrap nav">
       <div class="brand">
         <span>claimcite</span>
-        <span class="brand-ver">v0.8.0 · MIT</span>
+        <span class="brand-ver">v0.9.0 · MIT</span>
       </div>
       <nav class="nav-links" aria-label="Primary">
         <a href="#playground" class="hide-sm" data-en>Playground</a>
@@ -614,8 +614,8 @@
           <button class="copy-btn" data-copy="uv tool install claimcite" type="button" data-en>Copy</button>
           <button class="copy-btn" data-copy="uv tool install claimcite" type="button" data-zh>复制</button>
         </div>
-        <a class="btn" href="https://github.com/wasabihu/claimcite/releases/tag/v0.8.0" target="_blank" rel="noopener" data-en>v0.8.0 Release (209 tests · 30/30 benchmark)</a>
-        <a class="btn" href="https://github.com/wasabihu/claimcite/releases/tag/v0.8.0" target="_blank" rel="noopener" data-zh>v0.8.0 发行版（209 单测 · 30/30 基准）</a>
+        <a class="btn" href="https://github.com/wasabihu/claimcite/releases/tag/v0.9.0" target="_blank" rel="noopener" data-en>v0.9.0 Release (214 tests · 30/30 benchmark)</a>
+        <a class="btn" href="https://github.com/wasabihu/claimcite/releases/tag/v0.9.0" target="_blank" rel="noopener" data-zh>v0.9.0 发行版（214 单测 · 30/30 基准）</a>
       </div>
     </div>
 
@@ -680,8 +680,8 @@
     </section>
 
     <section id="checks">
-      <h2 data-en>What claimcite v0.8.0 checks</h2>
-      <h2 data-zh>claimcite v0.8.0 核心核查能力</h2>
+      <h2 data-en>What claimcite v0.9.0 checks</h2>
+      <h2 data-zh>claimcite v0.9.0 核心核查能力</h2>
       <p class="section-sub" data-en>Deterministic 4-state verification (ok / warning / error / not checked) — false alarms are worse than misses.</p>
       <p class="section-sub" data-zh>严格确定性四态判定（通过 / 警告 / 错误 / 未核查）——宁漏不误报，不拿网络异常伪造 CI 错误。</p>
 
@@ -768,10 +768,10 @@ claimcite check --diff origin/main</code></pre>
         <div class="code-card">
           <div class="code-head">
             <span>GitHub Action (PR Diff + Inline Annotations)</span>
-            <button class="copy-btn" data-copy="- uses: wasabihu/claimcite@v0.8.0&#10;  with:&#10;    files: &quot;docs/**/*.md&quot;&#10;    diff-base: origin/main&#10;    annotations: &quot;true&quot;&#10;    fail-on: error" type="button" data-en>Copy</button>
-            <button class="copy-btn" data-copy="- uses: wasabihu/claimcite@v0.8.0&#10;  with:&#10;    files: &quot;docs/**/*.md&quot;&#10;    diff-base: origin/main&#10;    annotations: &quot;true&quot;&#10;    fail-on: error" type="button" data-zh>复制</button>
+            <button class="copy-btn" data-copy="- uses: wasabihu/claimcite@v0.9.0&#10;  with:&#10;    files: &quot;docs/**/*.md&quot;&#10;    diff-base: origin/main&#10;    annotations: &quot;true&quot;&#10;    fail-on: error" type="button" data-en>Copy</button>
+            <button class="copy-btn" data-copy="- uses: wasabihu/claimcite@v0.9.0&#10;  with:&#10;    files: &quot;docs/**/*.md&quot;&#10;    diff-base: origin/main&#10;    annotations: &quot;true&quot;&#10;    fail-on: error" type="button" data-zh>复制</button>
           </div>
-          <pre><code>- uses: wasabihu/claimcite@v0.8.0
+          <pre><code>- uses: wasabihu/claimcite@v0.9.0
   with:
     files: "docs/**/*.md"
     diff-base: origin/main
@@ -782,12 +782,12 @@ claimcite check --diff origin/main</code></pre>
         <div class="code-card">
           <div class="code-head">
             <span>pre-commit Hook (.md, .bib, .tex)</span>
-            <button class="copy-btn" data-copy="repos:&#10;  - repo: https://github.com/wasabihu/claimcite&#10;    rev: v0.8.0&#10;    hooks:&#10;      - id: claimcite&#10;        args: [--no-web]" type="button" data-en>Copy</button>
-            <button class="copy-btn" data-copy="repos:&#10;  - repo: https://github.com/wasabihu/claimcite&#10;    rev: v0.8.0&#10;    hooks:&#10;      - id: claimcite&#10;        args: [--no-web]" type="button" data-zh>复制</button>
+            <button class="copy-btn" data-copy="repos:&#10;  - repo: https://github.com/wasabihu/claimcite&#10;    rev: v0.9.0&#10;    hooks:&#10;      - id: claimcite&#10;        args: [--no-web]" type="button" data-en>Copy</button>
+            <button class="copy-btn" data-copy="repos:&#10;  - repo: https://github.com/wasabihu/claimcite&#10;    rev: v0.9.0&#10;    hooks:&#10;      - id: claimcite&#10;        args: [--no-web]" type="button" data-zh>复制</button>
           </div>
           <pre><code>repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.8.0
+    rev: v0.9.0
     hooks:
       - id: claimcite
         args: [--no-web]</code></pre>
@@ -812,7 +812,7 @@ claimcite check --diff origin/main</code></pre>
   </main>
 
   <footer class="wrap">
-    <div>claimcite v0.8.0 · MIT License</div>
+    <div>claimcite v0.9.0 · MIT License</div>
     <div class="foot-links">
       <a href="https://github.com/wasabihu/claimcite" target="_blank" rel="noopener">GitHub</a>
       <a href="https://pypi.org/project/claimcite/" target="_blank" rel="noopener">PyPI</a>

@@ -3,7 +3,7 @@
   "name": "io.github.wasabihu/claimcite",
   "title": "claimcite — Citation & Quote Verifier",
   "description": "Verify DOIs, PMIDs, arXiv IDs, web quotes, retractions, and local xerj:// byte-span citations.",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "websiteUrl": "https://github.com/wasabihu/claimcite",
   "repository": {
     "url": "https://github.com/wasabihu/claimcite",
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "claimcite",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
