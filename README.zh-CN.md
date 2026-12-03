@@ -1,13 +1,18 @@
 # claimcite 引用核查
 
+[![PyPI version](https://img.shields.io/pypi/v/claimcite?color=0f766e)](https://pypi.org/project/claimcite/)
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-Action-2088FF?logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/claimcite)
+[![在线免装体验](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-%E6%B5%8F%E8%A7%88%E5%99%A8%E5%85%8D%E8%A3%85%E7%9B%B4%E6%9F%A5-0f766e?logo=googlechrome&logoColor=white)](https://wasabihu.github.io/claimcite/)
 [![wasabihu/claimcite MCP server](https://glama.ai/mcp/servers/wasabihu/claimcite/badges/score.svg)](https://glama.ai/mcp/servers/wasabihu/claimcite)
 [![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=claimcite&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22claimcite%22%2C%22mcp%22%5D%7D)
 
-[English](README.md) · **中文** · [AI 自动安装 (`llms-install.md`)](llms-install.md) · [安全策略](SECURITY.md) · [交互式文档](https://wasabihu.github.io/claimcite/) · [技术博客](https://wasabihu.github.io/blog/)
+[English](README.md) · **中文** · [**浏览器免装直查**](https://wasabihu.github.io/claimcite/) · [AI 自动安装 (`llms-install.md`)](llms-install.md) · [安全策略](SECURITY.md) · [技术博客](https://wasabihu.github.io/blog/)
 
-逐条检查文章里的引用：文献是否真的存在，编号是否真的对应文中写的那篇论文，引号里号称原文的句子是否真的出自这篇论文。
+逐条检查文章里的引用：文献是否真的存在、是否已被撤稿、编号是否真的对应文中写的论文，以及引号里号称原文的句子是否真的出自这篇论文——**纯 Python 3.10+、零第三方依赖、不靠大模型猜测**。
 
-越来越多的 AI 文章、健康建议甚至论文，引用的是根本不存在的文献，或者把一篇真论文的 DOI 安到另一篇论文头上。几十条引用，读者没法一条条去查。claimcite 一条命令就能查完。
+越来越多的 AI 文章、Deep Research 报告、健康科普甚至学术论文，引用的是根本不存在的文献，或者把一篇真论文的 DOI 安到另一篇论文头上。几十条引用，读者没法一条条去查。`claimcite` 一条命令就能查完——不想装命令行，也可直接打开零后端网页版 **[wasabihu.github.io/claimcite](https://wasabihu.github.io/claimcite/)** 粘贴文字 3 秒开查。
+
+![claimcite 实测揪出假 DOI、张冠李戴论文与虚构引文](docs/assets/claimcite-demo-zh.png)
 
 ```console
 $ claimcite check examples/sample.md --lang zh
@@ -19,6 +24,7 @@ $ claimcite check examples/sample.md --lang zh
   - 标题与该编号对应的文献不符。登记的标题：Worldwide burden of disease from exposure to
     second-hand smoke: a retrospective analysis of data from 192 countries.
   - 年份不一致：文中 2021，登记 2011
+  - 作者与该编号登记不符：文中 Tanaka，登记 Oberg, Jaakkola, Woodward et al.
 - **错误** · 第 9 行 · `doi:10.1001/jama.2022.99999`
   - 编号不存在
 - **警告** · 第 11 行 · `pmid:33237064`
@@ -27,6 +33,16 @@ $ claimcite check examples/sample.md --lang zh
     osteoporosis in all women」
 ...
 ```
+
+## 为什么不用大模型自查，也不用普通死链工具？
+
+| 核查能力 | 让大模型直接复查 | 普通网页死链检查器 | **`claimcite`** |
+|---|---|---|---|
+| 核对 DOI / PMID / arXiv 真实性 | 仍可能二次幻觉 | 只看链接返回 HTTP 200 | **直连 `doi.org`、PubMed、Crossref、OpenAlex、arXiv** |
+| 抓“真 DOI 配假论文/错作者” | 极易漏判 | 完全盲区（链接能打开） | **标题 + 年份 + 作者姓氏交叉比对** |
+| 识别已撤稿论文 | 知识截止、易漏报 | 不支持 | **PubMed + Crossref + OpenAlex 三源撤稿标记** |
+| 逐字核对引号原文是否出自出处 | 耗 token 且不可复现 | 不支持 | **确定性比对摘要 + PMC / Europe PMC 开放获取全文** |
+| CI 拦截、LaTeX/BibTeX、MCP 与免装试用 | 无法当确定性门禁 | 仅检查外链 | **CLI、GitHub Action (`--diff`)、pre-commit、MCP、浏览器免装** |
 
 ## 目前能查什么
 

@@ -1,13 +1,18 @@
 # claimcite
 
+[![PyPI version](https://img.shields.io/pypi/v/claimcite?color=0f766e)](https://pypi.org/project/claimcite/)
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-Action-2088FF?logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/claimcite)
+[![Live Browser Checker](https://img.shields.io/badge/Try%20Live-Browser%20Checker-0f766e?logo=googlechrome&logoColor=white)](https://wasabihu.github.io/claimcite/)
 [![wasabihu/claimcite MCP server](https://glama.ai/mcp/servers/wasabihu/claimcite/badges/score.svg)](https://glama.ai/mcp/servers/wasabihu/claimcite)
 [![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=claimcite&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22claimcite%22%2C%22mcp%22%5D%7D)
 
-**English** · [中文](README.zh-CN.md) · [AI Install (`llms-install.md`)](llms-install.md) · [Security](SECURITY.md) · [Interactive Docs](https://wasabihu.github.io/claimcite/) · [Engineering Notes](https://wasabihu.github.io/blog/)
+**English** · [中文](README.zh-CN.md) · [**Try in Browser (No Install)**](https://wasabihu.github.io/claimcite/) · [AI Install (`llms-install.md`)](llms-install.md) · [Security](SECURITY.md) · [Engineering Notes](https://wasabihu.github.io/blog/)
 
-Check that every citation in a document is real, points to the paper the text says it does, and actually contains the words quoted from it.
+Check that every citation in a document is real, points to the paper the text says it does, has not been retracted, and actually contains the words quoted from it — **pure Python 3.10+, zero runtime dependencies, zero LLM calls**.
 
-AI-written articles, health advice and even papers increasingly cite sources that don't exist, or attach a real DOI to the wrong paper. Readers can't check dozens of references by hand. claimcite does it in one command.
+AI-written articles, Deep Research reports, health guides and even papers increasingly cite sources that don't exist, hijack a real DOI onto a different paper, or quote sentences absent from the source. Readers can't check dozens of references by hand. `claimcite` does it deterministically in one command — or right in your browser with zero backend at **[wasabihu.github.io/claimcite](https://wasabihu.github.io/claimcite/)**.
+
+![claimcite catching fabricated DOIs, mismatched titles/authors, and unsupported quotes](docs/assets/claimcite-demo.png)
 
 ```console
 $ claimcite check examples/sample.md
@@ -19,6 +24,7 @@ $ claimcite check examples/sample.md
   - Title does not match this identifier. Registry title: Worldwide burden of disease from
     exposure to second-hand smoke: a retrospective analysis of data from 192 countries.
   - Year differs: document 2021, registry 2011
+  - Author does not match this identifier: document Tanaka, registry Oberg, Jaakkola, Woodward et al.
 - **Error** · line 9 · `doi:10.1001/jama.2022.99999`
   - Identifier does not exist
 - **Warning** · line 11 · `pmid:33237064`
@@ -27,6 +33,16 @@ $ claimcite check examples/sample.md
     supplementation cured osteoporosis in all women”
 ...
 ```
+
+## Why `claimcite`? (vs. asking an LLM or URL link checkers)
+
+| Capability | Ask an LLM to self-check | Ordinary URL link checker | **`claimcite`** |
+|---|---|---|---|
+| Verify DOI / PMID / arXiv against official registries | Can hallucinate or miss | Only checks HTTP 200 | **Direct `doi.org`, PubMed, Crossref, OpenAlex, arXiv** |
+| Detect hijacked DOIs (real DOI, wrong paper/author/year) | Unreliable | Blind (`200 OK`) | **Title + year + author surname cross-check** |
+| Flag retracted papers | Rarely up to date | No | **PubMed + Crossref + OpenAlex retraction flags** |
+| Verify verbatim quotes against abstract & OA full text | Token-heavy, non-deterministic | No | **Deterministic abstract + PMC / Europe PMC JATS full text** |
+| CI / PR gate, LaTeX/BibTeX, SARIF, MCP & offline proof | No | Partial | **CLI, GitHub Action (`--diff`), pre-commit, stdio MCP, browser** |
 
 ## What it checks today
 
