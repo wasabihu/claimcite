@@ -1,5 +1,5 @@
 name: claimcite
-description: Verify Markdown, LaTeX & BibTeX citations in PRs: catch fake DOIs, retractions, author mismatches & misquotes.
+description: "Verify Markdown, LaTeX & BibTeX citations in PRs: catch fake DOIs, retractions, author mismatches & misquotes."
 author: wasabihu
 branding:
   icon: check-circle
