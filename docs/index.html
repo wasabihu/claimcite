@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>claimcite v0.9.0 — Zero-dependency citation audit CLI, MCP server &amp; live browser checker</title>
+  <title>claimcite v0.10.0 — Zero-dependency citation audit CLI, MCP server &amp; live browser checker</title>
   <meta name="description" content="Verify citations directly in your browser (zero backend) or via CLI, GitHub Action, and stdio MCP. Catch fabricated DOIs, swapped authors, retracted papers, broken BibTeX/LaTeX, and misquoted text.">
-  <meta property="og:title" content="claimcite v0.9.0 — Verify every citation before it ships">
+  <meta property="og:title" content="claimcite v0.10.0 — Verify every citation before it ships">
   <meta property="og:description" content="Zero-dependency Python CLI, stdio MCP server, and zero-backend browser playground for DOIs, PMIDs, arXiv, BibTeX/LaTeX, retractions, and quotes.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://wasabihu.github.io/claimcite/">
@@ -381,6 +381,7 @@
       gap: 10px;
       font-weight: 600;
     }
+    #coverage { flex-basis: 100%; }
     .c-ok { color: var(--ok-fg); }
     .c-warn { color: var(--warn-fg); }
     .c-err { color: var(--err-fg); }
@@ -465,7 +466,7 @@
       color: var(--muted);
       font-size: 0.82rem;
     }
-    .finding-notes li { margin-bottom: 3px; }
+    .finding-notes li { margin-bottom: 3px; overflow-wrap: anywhere; }
     .finding-notes li.is-bad { color: var(--err-fg); }
     .finding-notes li.is-warn { color: var(--warn-fg); }
 
@@ -580,7 +581,7 @@
     <div class="wrap nav">
       <div class="brand">
         <span>claimcite</span>
-        <span class="brand-ver">v0.9.0 · MIT</span>
+        <span class="brand-ver">v0.10.0 · MIT</span>
       </div>
       <nav class="nav-links" aria-label="Primary">
         <a href="#playground" class="hide-sm" data-en>Playground</a>
@@ -614,8 +615,8 @@
           <button class="copy-btn" data-copy="uv tool install claimcite" type="button" data-en>Copy</button>
           <button class="copy-btn" data-copy="uv tool install claimcite" type="button" data-zh>复制</button>
         </div>
-        <a class="btn" href="https://github.com/wasabihu/claimcite/releases/tag/v0.9.0" target="_blank" rel="noopener" data-en>v0.9.0 Release (214 tests · 30/30 benchmark)</a>
-        <a class="btn" href="https://github.com/wasabihu/claimcite/releases/tag/v0.9.0" target="_blank" rel="noopener" data-zh>v0.9.0 发行版（214 单测 · 30/30 基准）</a>
+        <a class="btn" href="https://github.com/wasabihu/claimcite/releases/tag/v0.10.0" target="_blank" rel="noopener" data-en>v0.10.0 Release (329 tests · 30/30 benchmark)</a>
+        <a class="btn" href="https://github.com/wasabihu/claimcite/releases/tag/v0.10.0" target="_blank" rel="noopener" data-zh>v0.10.0 发行版（329 项测试 · 30/30 基准）</a>
       </div>
     </div>
 
@@ -654,9 +655,13 @@
             <span class="field-meta" id="limitHintZh" data-zh>浏览器单次最多核查 15 条标识符</span>
           </div>
           <div class="privacy-note" data-en>
+            Coverage includes detected sources and quotes before an identifier on the same line. Both matches and mismatches count as comparisons. Use the CLI for numbered citations across lines.
+            <br>
             <strong>Zero-backend privacy &amp; security:</strong> Your text never leaves your browser to a proxy server. Identifiers are queried directly via browser CORS against <code>doi.org</code>, Crossref, OpenAlex (including <code>10.48550/arXiv.*</code>), and PubMed. Arbitrary web links and local <code>xerj://</code> spans stay <em>not checked</em> here by design (no open proxy / SSRF risk) — use the CLI or MCP for full web, OA full-text, <code>.tex</code>, <code>--diff</code>, and <code>xerj://</code> checks.
           </div>
           <div class="privacy-note" data-zh>
+            覆盖率按识别到的出处和同一行编号前的引文统计，比对过但未命中的引文也计入。跨行编号引用请用 CLI 核查。
+            <br>
             <strong>零后端隐私与安全保证：</strong>你粘贴的文稿绝不经过任何中转服务器。浏览器直接通过 CORS 请求 <code>doi.org</code>、Crossref、OpenAlex（含 <code>10.48550/arXiv.*</code>）与 PubMed 公开接口。为杜绝开放代理与 SSRF 风险，普通网页链接与本地 <code>xerj://</code> 片段在此保持「未核查」；完整网页、开放获取全文、<code>.tex</code> 联动、<code>--diff</code> 与 <code>xerj://</code> 请使用 CLI 或 MCP。
           </div>
         </div>
@@ -670,6 +675,7 @@
               <span class="c-unk" id="cntUnk">0 not checked</span>
             </div>
             <span class="field-meta" id="runState">Ready</span>
+            <span class="field-meta" id="coverage"></span>
           </div>
           <div class="results-list" id="resultsList">
             <div class="empty-state" data-en>Click <strong>Verify Citations</strong> to run live browser checks against doi.org, Crossref, OpenAlex, and PubMed.</div>
@@ -680,8 +686,8 @@
     </section>
 
     <section id="checks">
-      <h2 data-en>What claimcite v0.9.0 checks</h2>
-      <h2 data-zh>claimcite v0.9.0 核心核查能力</h2>
+      <h2 data-en>What claimcite v0.10.0 checks</h2>
+      <h2 data-zh>claimcite v0.10.0 核心核查能力</h2>
       <p class="section-sub" data-en>Deterministic 4-state verification (ok / warning / error / not checked) — false alarms are worse than misses.</p>
       <p class="section-sub" data-zh>严格确定性四态判定（通过 / 警告 / 错误 / 未核查）——宁漏不误报，不拿网络异常伪造 CI 错误。</p>
 
@@ -768,10 +774,10 @@ claimcite check --diff origin/main</code></pre>
         <div class="code-card">
           <div class="code-head">
             <span>GitHub Action (PR Diff + Inline Annotations)</span>
-            <button class="copy-btn" data-copy="- uses: wasabihu/claimcite@v0.9.0&#10;  with:&#10;    files: &quot;docs/**/*.md&quot;&#10;    diff-base: origin/main&#10;    annotations: &quot;true&quot;&#10;    fail-on: error" type="button" data-en>Copy</button>
-            <button class="copy-btn" data-copy="- uses: wasabihu/claimcite@v0.9.0&#10;  with:&#10;    files: &quot;docs/**/*.md&quot;&#10;    diff-base: origin/main&#10;    annotations: &quot;true&quot;&#10;    fail-on: error" type="button" data-zh>复制</button>
+            <button class="copy-btn" data-copy="- uses: wasabihu/claimcite@v0.10.0&#10;  with:&#10;    files: &quot;docs/**/*.md&quot;&#10;    diff-base: origin/main&#10;    annotations: &quot;true&quot;&#10;    fail-on: error" type="button" data-en>Copy</button>
+            <button class="copy-btn" data-copy="- uses: wasabihu/claimcite@v0.10.0&#10;  with:&#10;    files: &quot;docs/**/*.md&quot;&#10;    diff-base: origin/main&#10;    annotations: &quot;true&quot;&#10;    fail-on: error" type="button" data-zh>复制</button>
           </div>
-          <pre><code>- uses: wasabihu/claimcite@v0.9.0
+          <pre><code>- uses: wasabihu/claimcite@v0.10.0
   with:
     files: "docs/**/*.md"
     diff-base: origin/main
@@ -782,12 +788,12 @@ claimcite check --diff origin/main</code></pre>
         <div class="code-card">
           <div class="code-head">
             <span>pre-commit Hook (.md, .bib, .tex)</span>
-            <button class="copy-btn" data-copy="repos:&#10;  - repo: https://github.com/wasabihu/claimcite&#10;    rev: v0.9.0&#10;    hooks:&#10;      - id: claimcite&#10;        args: [--no-web]" type="button" data-en>Copy</button>
-            <button class="copy-btn" data-copy="repos:&#10;  - repo: https://github.com/wasabihu/claimcite&#10;    rev: v0.9.0&#10;    hooks:&#10;      - id: claimcite&#10;        args: [--no-web]" type="button" data-zh>复制</button>
+            <button class="copy-btn" data-copy="repos:&#10;  - repo: https://github.com/wasabihu/claimcite&#10;    rev: v0.10.0&#10;    hooks:&#10;      - id: claimcite&#10;        args: [--no-web]" type="button" data-en>Copy</button>
+            <button class="copy-btn" data-copy="repos:&#10;  - repo: https://github.com/wasabihu/claimcite&#10;    rev: v0.10.0&#10;    hooks:&#10;      - id: claimcite&#10;        args: [--no-web]" type="button" data-zh>复制</button>
           </div>
           <pre><code>repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.9.0
+    rev: v0.10.0
     hooks:
       - id: claimcite
         args: [--no-web]</code></pre>
@@ -812,7 +818,7 @@ claimcite check --diff origin/main</code></pre>
   </main>
 
   <footer class="wrap">
-    <div>claimcite v0.9.0 · MIT License</div>
+    <div>claimcite v0.10.0 · MIT License</div>
     <div class="foot-links">
       <a href="https://github.com/wasabihu/claimcite" target="_blank" rel="noopener">GitHub</a>
       <a href="https://pypi.org/project/claimcite/" target="_blank" rel="noopener">PyPI</a>
@@ -873,9 +879,10 @@ claimcite check --diff origin/main</code></pre>
         en: {
           ok: "OK", warning: "Warning", error: "Error", unchecked: "Not checked",
           cntOk: (n) => `${n} ok`,
-          cntWarn: (n) => `${n} warnings`,
-          cntErr: (n) => `${n} errors`,
+          cntWarn: (n) => n === 1 ? "1 warning" : `${n} warnings`,
+          cntErr: (n) => n === 1 ? "1 error" : `${n} errors`,
           cntUnk: (n) => `${n} not checked`,
+          coverage: (s, q) => `Sources checked ${s} · Quotes compared ${q}`,
           ready: "Ready",
           checking: (i, t) => `Checking ${i}/${t}…`,
           done: (ms) => `Done in ${(ms / 1000).toFixed(2)}s`,
@@ -891,9 +898,14 @@ claimcite check --diff origin/main</code></pre>
           titlePartial: (t) => `Title only partly matches. Registry title: ${t}`,
           yearDiff: (a, b) => `Year differs: document ${a}, registry ${b}`,
           authorDiff: (a, b) => `Author mismatch: document ${a}, registry ${b}`,
-          quoteMissing: (q) => `Quoted text not found in abstract: “${q}”`,
-          quoteUnknown: (q) => `No abstract available to check quote: “${q}”`,
-          quoteCjk: (q) => `Chinese quote next to non-Chinese abstract (not compared verbatim): “${q}”`,
+          quoteAbstract: (q) => `Found in the abstract · “${q}”`,
+          quoteTitle: (q) => `Found in the title · “${q}”`,
+          numberOnly: "Only the number was compared. Check the group, measure and units.",
+          quoteMissing: (q) => `Not found in the abstract or title · “${q}”`,
+          quoteUnknown: (q) => `No abstract available to check “${q}”`,
+          quoteCjk: (q) => `Chinese quote cannot be compared verbatim with this abstract · “${q}”`,
+          quoteEmpty: (q) => `No letters or numbers to compare in “${q}”`,
+          quoteSkipped: (q) => `Source unavailable for comparison · “${q}”`,
           webSkipped: "Web link skipped in browser playground (no proxy / SSRF). Use claimcite CLI or MCP.",
           xerjSkipped: "Local xerj:// span requires local loopback XERJ via CLI or MCP.",
           lookupErr: (e) => `Lookup failed (${e}); left not checked`,
@@ -909,6 +921,7 @@ claimcite check --diff origin/main</code></pre>
           cntWarn: (n) => `警告 ${n}`,
           cntErr: (n) => `错误 ${n}`,
           cntUnk: (n) => `未核查 ${n}`,
+          coverage: (s, q) => `出处已查 ${s} · 引文已比对 ${q}`,
           ready: "就绪",
           checking: (i, t) => `核查中 ${i}/${t}…`,
           done: (ms) => `已完成（${(ms / 1000).toFixed(2)}s）`,
@@ -924,9 +937,14 @@ claimcite check --diff origin/main</code></pre>
           titlePartial: (t) => `标题仅部分吻合。登记标题：${t}`,
           yearDiff: (a, b) => `年份不一致：文中 ${a}，登记 ${b}`,
           authorDiff: (a, b) => `作者与登记不符：文中 ${a}，登记 ${b}`,
-          quoteMissing: (q) => `摘要中未找到引文：「${q}」`,
-          quoteUnknown: (q) => `注册表未提供摘要，无法核对引文：「${q}」`,
-          quoteCjk: (q) => `中文引文对照非中文摘要，无法逐字核对：「${q}」`,
+          quoteAbstract: (q) => `摘要中找到「${q}」`,
+          quoteTitle: (q) => `标题中找到「${q}」`,
+          numberOnly: "只比对了数值，请核对对象、指标和单位。",
+          quoteMissing: (q) => `摘要与标题中未找到「${q}」`,
+          quoteUnknown: (q) => `未提供摘要，无法核对「${q}」`,
+          quoteCjk: (q) => `摘要与中文引文语言不同，无法逐字核对「${q}」`,
+          quoteEmpty: (q) => `「${q}」无可比对的文字或数字`,
+          quoteSkipped: (q) => `未取得出处内容，无法核对「${q}」`,
           webSkipped: "浏览器零后端模式不抓取任意网页（防 SSRF），请使用 CLI 或 MCP 核查网页。",
           xerjSkipped: "本地 xerj:// 片段需通过本机 CLI 或 MCP 连接回环 XERJ 节点核查。",
           lookupErr: (e) => `请求失败（${e}），保持未核查`,
@@ -947,6 +965,7 @@ claimcite check --diff origin/main</code></pre>
         cntWarn: document.getElementById("cntWarn"),
         cntErr: document.getElementById("cntErr"),
         cntUnk: document.getElementById("cntUnk"),
+        coverage: document.getElementById("coverage"),
         runEn: document.getElementById("runCheckBtn"),
         runZh: document.getElementById("runCheckBtnZh"),
         cancelEn: document.getElementById("cancelCheckBtn"),
@@ -958,6 +977,7 @@ claimcite check --diff origin/main</code></pre>
       };
 
       let currentFindings = [];
+      let detected = { sources: 0, quotes: 0 };
       let currentBanner = null;
       let activeAbort = null;
       let lastElapsedMs = null;
@@ -1026,7 +1046,7 @@ claimcite check --diff origin/main</code></pre>
         document.querySelectorAll(".seg-btn").forEach((b) => {
           b.setAttribute("aria-pressed", String(b.getAttribute("data-preset") === name));
         });
-        updateInputStats();
+        inputChanged();
       }
       document.querySelectorAll(".seg-btn").forEach((btn) => {
         btn.addEventListener("click", () => selectPreset(btn.getAttribute("data-preset")));
@@ -1039,7 +1059,16 @@ claimcite check --diff origin/main</code></pre>
           ? `${text.length} 字 · ${lines} 行`
           : `${text.length} chars · ${lines} lines`;
       }
-      el.input.addEventListener("input", updateInputStats);
+      function inputChanged() {
+        updateInputStats();
+        // Avoid repeatedly announcing an unchanged empty panel as the user types.
+        if (!detected.sources && !currentBanner && el.coverage.textContent) return;
+        if (activeAbort) activeAbort.abort();
+        resetResults();
+        el.runState.textContent = T().ready;
+        renderResults();
+      }
+      el.input.addEventListener("input", inputChanged);
 
       /* Text normalization & conservative matching */
       const CJK_RE = /[\u3400-\u9fff]/;
@@ -1059,8 +1088,31 @@ claimcite check --diff origin/main</code></pre>
           .replace(/[^\p{L}\p{N}]+/gu, " ")
           .trim();
       }
+      // Keep numbers intact at quote boundaries, as in claimcite.text.letters.
+      const numberPattern = /(?:[<>≤≥≠≪≫≈] *)?(?:[-+±] *)?(?:(?:[1-9]\p{Nd}{0,2}(?:(?:,\p{Nd}{3})+|(?: \p{Nd}{3})+)(?!\p{Nd})|\p{Nd}+)(?:\.\p{Nd}+)?|\.\p{Nd}+)(?: *[%‰])?/u;
+      const numericQuote = new RegExp("^" + numberPattern.source + "$", "u");
+      const quoteTokens = new RegExp("(" + numberPattern.source + ")|[\\p{L}\\p{Nl}\\p{No}]+|/", "gu");
+      function quoteTypography(s) {
+        return String(s || "").normalize("NFKC")
+          .replace(/·/g, ".").replace(/×/g, "x").replace(/[‐-―−]/g, "-")
+          .replace(/\s+/g, " ").trim();
+      }
       function normLetters(s) {
-        return normWords(s).replace(/\s+/g, "");
+        const text = quoteTypography(s).replace(/<=/g, "≤").replace(/>=/g, "≥").replace(/!=/g, "≠");
+        let key = "";
+        let numberEnd = -1;
+        for (const match of text.matchAll(quoteTokens)) {
+          const [part, number] = match;
+          if (number) {
+            key += "|" + number.replace(/[ ,]/g, "") + "|";
+            numberEnd = match.index + number.length;
+          } else if (numberEnd >= 0 && match.index <= numberEnd + 1 && /^[mM](?:g|m|[lL]|s|mol|A|W|Hz|Pa|J|V)$/.test(part)) {
+            key += part[0] + part.slice(1).toLowerCase();
+          } else {
+            key += part.toLowerCase();
+          }
+        }
+        return key.replace(/^\/+|\/+$/g, "");
       }
       function foldName(s) {
         return String(s || "")
@@ -1147,7 +1199,14 @@ claimcite check --diff origin/main</code></pre>
         if (!haystack || (CJK_RE.test(quote) && !CJK_RE.test(haystack))) return null;
         const hay = normLetters(haystack);
         const parts = quote.split(/\s*(?:…+|\.\.\.+)\s*/).map(normLetters).filter(Boolean);
-        return parts.every((p) => hay.includes(p));
+        if (!parts.length) return null;
+        let cursor = 0;
+        for (const part of parts) {
+          const start = hay.indexOf(part, cursor);
+          if (start < 0) return false;
+          cursor = start + part.length;
+        }
+        return true;
       }
 
       /* Extraction: BibTeX (O(n) scanner) & Markdown/Plain text */
@@ -1317,6 +1376,19 @@ claimcite check --diff origin/main</code></pre>
         const refs = [];
         let fenced = false;
         const lines = text.split(/\r?\n/);
+        // Ignore a closed YAML header, preserving the line numbers used in results.
+        if (lines[0].replace(/^\uFEFF/, "").trimEnd() === "---") {
+          let hasField = false;
+          for (let i = 1; i < lines.length; i++) {
+            const line = lines[i].trimEnd();
+            if (line === "---" || line === "...") {
+              if (hasField) lines.fill("", 0, i + 1);
+              break;
+            }
+            if (/^[\p{L}\p{N}_.-]+:(?:\s|$)/u.test(line)) hasField = true;
+            else if (line && !/^(?:[ \t#]|- )/.test(line)) break;
+          }
+        }
         const DOI_G = /(?:https?:\/\/(?:dx\.)?doi\.org\/|\bdoi:\s*)?\b(10\.\d{4,9}\/[^\s<>'"\u0080-\uffff]+)/gi;
         const PMID_G = /\bPMID:?\s*(\d{1,9})\b|https?:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/(\d{1,9})\/?/gi;
         const ARXIV_G = /(?:\barxiv:\s*|https?:\/\/(?:export\.)?arxiv\.org\/(?:abs|pdf|html)\/)(\d{4}\.\d{4,5}(?:v\d+)?)/gi;
@@ -1363,8 +1435,10 @@ claimcite check --diff origin/main</code></pre>
             const tM = seg.match(/\(\d{4}[^)]*\)\.\s*(.+?)(?:\.\s|\.?\s*$|[：:]\s*[「“"])/);
             let title = tM ? tM[1].trim().replace(/\.$/, "") : null;
             const quotes = [];
-            for (const qre of [/「(.+?)」/g, /“(.+?)”/g, /"([^"]{4,}?)"/g]) {
-              for (const qm of seg.matchAll(qre)) quotes.push(qm[1].trim());
+            for (const m of seg.matchAll(/「(.+?)」|“(.+?)”|"([^"]*)"/g)) {
+              const q = (m[1] || m[2] || m[3]).trim();
+              if (m[3] !== undefined && m[3].length < 4 && !numericQuote.test(quoteTypography(q))) continue;
+              quotes.push(q);
             }
             if (title && quotes.some((q) => title === q || title.includes(q))) title = null;
             const authors = yM ? extractAuthorsBeforeYear(seg, yM.index) : [];
@@ -1377,6 +1451,7 @@ claimcite check --diff origin/main</code></pre>
 
       /* Live CORS Registry Lookups (Zero Backend) */
       async function fetchWithTimeout(url, signal) {
+        if (signal?.aborted) throw signal.reason;
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
         const onOuterAbort = () => ctrl.abort();
@@ -1533,7 +1608,7 @@ claimcite check --diff origin/main</code></pre>
         };
       }
 
-      async function verifyRef(ref, signal) {
+      async function verifyRef(ref, signal, lookups) {
         if (ref.kind === "url") {
           return { ref, status: "unchecked", record: null, notes: [{ type: "info", key: "webSkipped" }] };
         }
@@ -1542,9 +1617,13 @@ claimcite check --diff origin/main</code></pre>
         }
         let record = null;
         try {
-          if (ref.kind === "doi") record = await lookupDoi(ref.id, signal);
-          else if (ref.kind === "pmid") record = await lookupPmid(ref.id, signal);
-          else if (ref.kind === "arxiv") record = await lookupDoi(`10.48550/arxiv.${ref.id}`, signal);
+          // Reuse the registry response, never the verdict for a particular quote.
+          const id = ref.kind === "arxiv" ? `10.48550/arxiv.${ref.id}` : ref.id;
+          const key = ref.kind === "pmid" ? `pmid:${id}` : `doi:${id}`;
+          if (!lookups.has(key)) {
+            lookups.set(key, ref.kind === "pmid" ? lookupPmid(id, signal) : lookupDoi(id, signal));
+          }
+          record = await lookups.get(key);
         } catch (err) {
           if (err && err.name === "AbortError") throw err;
           return { ref, status: "unchecked", record: null, notes: [{ type: "info", key: "lookupErr", arg: err.message || "network error" }] };
@@ -1593,15 +1672,18 @@ claimcite check --diff origin/main</code></pre>
           notes.push({ type: "warn", key: "authorDiff", a: sa, b: ra });
         }
 
-        const hay = [record.title, record.abstract].filter(Boolean).join(" ");
         for (const q of ref.quotes || []) {
-          const found = quoteFound(q, record.abstract ? hay : null);
-          if (found === false) {
-            if (status === "ok") status = "warning";
-            notes.push({ type: "warn", key: "quoteMissing", arg: q });
-          } else if (found === null) {
-            notes.push({ type: "info", key: (record.abstract && CJK_RE.test(q)) ? "quoteCjk" : "quoteUnknown", arg: q });
-          }
+          const inAbstract = quoteFound(q, record.abstract);
+          const inTitle = inAbstract !== true && quoteFound(q, record.title) === true;
+          let key;
+          if (inAbstract === true) key = "quoteAbstract";
+          else if (inTitle) key = "quoteTitle";
+          else if (inAbstract === false) key = "quoteMissing";
+          else if (!normLetters(q)) key = "quoteEmpty";
+          else key = record.abstract ? "quoteCjk" : "quoteUnknown";
+          const missing = key === "quoteMissing";
+          if (missing && status === "ok") status = "warning";
+          notes.push({ type: missing ? "warn" : "info", key, arg: q, compared: inAbstract !== null || inTitle });
         }
 
         return { ref, status, record, notes };
@@ -1611,8 +1693,16 @@ claimcite check --diff origin/main</code></pre>
       function formatNote(n) {
         const t = T();
         if (n.key === "yearDiff" || n.key === "authorDiff") return t[n.key](n.a, n.b);
+        if ((n.key === "quoteAbstract" || n.key === "quoteTitle") && numericQuote.test(quoteTypography(n.arg))) {
+          return `${t[n.key](n.arg)} · ${t.numberOnly}`;
+        }
         if (typeof t[n.key] === "function") return t[n.key](n.arg);
         return t[n.key] || "";
+      }
+
+      function ratio(checked, total) {
+        if (!total) return "—";
+        return `${checked}/${total} (${Math.round(1000 * checked / total) / 10}%)`;
       }
 
       function renderResults() {
@@ -1624,6 +1714,10 @@ claimcite check --diff origin/main</code></pre>
         el.cntWarn.textContent = t.cntWarn(counts.warning);
         el.cntErr.textContent = t.cntErr(counts.error);
         el.cntUnk.textContent = t.cntUnk(counts.unchecked);
+        const compared = currentFindings.reduce((n, f) => n + f.notes.filter((note) => note.compared).length, 0);
+        el.coverage.textContent = t.coverage(
+          ratio(currentFindings.length - counts.unchecked, detected.sources), ratio(compared, detected.quotes)
+        );
 
         el.list.textContent = "";
         if (currentBanner) {
@@ -1687,10 +1781,13 @@ claimcite check --diff origin/main</code></pre>
             row.appendChild(metaDiv);
           }
 
-          if (f.notes.length) {
+          const notes = f.record ? f.notes : f.notes.concat(
+            f.ref.quotes.map((q) => ({ type: "info", key: "quoteSkipped", arg: q }))
+          );
+          if (notes.length) {
             const ul = document.createElement("ul");
             ul.className = "finding-notes";
-            for (const n of f.notes) {
+            for (const n of notes) {
               const li = document.createElement("li");
               if (n.type === "bad") li.className = "is-bad";
               else if (n.type === "warn") li.className = "is-warn";
@@ -1710,13 +1807,17 @@ claimcite check --diff origin/main</code></pre>
         el.cancelZh.hidden = !running;
       }
 
-      async function runCheck() {
-        const text = el.input.value.trim();
+      function resetResults() {
         currentFindings = [];
+        detected = { sources: 0, quotes: 0 };
         currentBanner = null;
         lastElapsedMs = null;
+      }
 
-        if (!text) {
+      async function runCheck() {
+        const text = el.input.value;
+        resetResults();
+        if (!text.trim()) {
           currentBanner = { isError: true, text: () => T().emptyInput };
           el.runState.textContent = T().ready;
           renderResults();
@@ -1732,6 +1833,8 @@ claimcite check --diff origin/main</code></pre>
         }
 
         const totalDetected = extracted.length;
+        // Keep skipped and over-limit references in the denominator.
+        detected = { sources: totalDetected, quotes: extracted.reduce((n, ref) => n + ref.quotes.length, 0) };
         const batch = extracted.slice(0, MAX_REFS_PER_RUN);
         if (totalDetected > MAX_REFS_PER_RUN) {
           currentBanner = { isError: false, text: () => T().truncated(totalDetected) };
@@ -1740,21 +1843,24 @@ claimcite check --diff origin/main</code></pre>
         if (activeAbort) activeAbort.abort();
         activeAbort = new AbortController();
         const signal = activeAbort.signal;
+        const lookups = new Map();
         setRunning(true);
+        renderResults();
         const t0 = performance.now();
 
         try {
           for (let i = 0; i < batch.length; i++) {
             el.runState.textContent = T().checking(i + 1, batch.length);
-            const finding = await verifyRef(batch[i], signal);
+            const finding = await verifyRef(batch[i], signal, lookups);
+            if (signal.aborted) throw signal.reason;
             currentFindings.push(finding);
             renderResults();
           }
           lastElapsedMs = performance.now() - t0;
           el.runState.textContent = T().done(lastElapsedMs);
         } catch (err) {
-          if (err && err.name === "AbortError") {
-            el.runState.textContent = T().cancelled;
+          if (signal.aborted || err?.name === "AbortError") {
+            el.runState.textContent = detected.sources ? T().cancelled : T().ready;
           } else {
             currentBanner = { isError: true, text: () => T().lookupErr(err?.message || "error") };
             renderResults();
@@ -1768,14 +1874,8 @@ claimcite check --diff origin/main</code></pre>
       [el.runEn, el.runZh].forEach((b) => b.addEventListener("click", runCheck));
       [el.cancelEn, el.cancelZh].forEach((b) => b.addEventListener("click", () => { if (activeAbort) activeAbort.abort(); }));
       [el.clearEn, el.clearZh].forEach((b) => b.addEventListener("click", () => {
-        if (activeAbort) activeAbort.abort();
         el.input.value = "";
-        currentFindings = [];
-        currentBanner = null;
-        lastElapsedMs = null;
-        updateInputStats();
-        el.runState.textContent = T().ready;
-        renderResults();
+        inputChanged();
         el.input.focus();
       }));
 

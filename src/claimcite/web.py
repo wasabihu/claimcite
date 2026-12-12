@@ -14,7 +14,7 @@ from urllib.robotparser import RobotFileParser
 
 from .models import Reference, WebResult
 from .net import USER_AGENT, NotFound, polite
-from .text import quote_found
+from .text import quote_excerpt, quote_found
 
 
 class _TextExtractor(HTMLParser):
@@ -90,4 +90,5 @@ def check_page(ref: Reference, http: Callable[[str], str]) -> WebResult:
     except Exception:  # noqa: BLE001 - malformed HTML: fall back to the raw text
         page_text = body
     quotes = [(q, quote_found(q, page_text)) for q in ref.quotes]
-    return WebResult(state="alive", quotes=quotes)
+    excerpts = {q: s for q, matched in quotes if matched and (s := quote_excerpt(q, page_text))}
+    return WebResult(state="alive", quotes=quotes, excerpts=excerpts)

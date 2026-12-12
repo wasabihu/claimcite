@@ -3,10 +3,11 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
+from collections.abc import Iterator
+from dataclasses import asdict
 from typing import Any
 
-from .models import Finding
-from .text import CJK
+from .models import Finding, QuoteCheck
 
 _ANSI_ESC_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _CTRL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
@@ -25,6 +26,21 @@ LABELS = {
         "error": "Error",
         "unchecked": "Not checked",
         "line": "line",
+        "quote_location": "line {body} (reference on line {reference})",
+        "coverage": "Sources checked {sources} · Quotes compared {quotes}",
+        "coverage_all": "All files",
+        "quote_hit": "Found in {source}",
+        "number_only": "Only the number was compared. Check the group, measure and units.",
+        "quote_skipped": "Quote not checked: “{q}”",
+        "empty_quote": "Quote contains no letters or numbers to compare: “{q}”",
+        "quote_fulltext_only": "Quoted text not found in the open-access full text: “{q}”",
+        "source_title": "the title",
+        "source_abstract": "the abstract",
+        "source_fulltext": "the open-access full text",
+        "source_web": "the web page",
+        "source_xerj": "the XERJ span",
+        "source_corpus": "the corpus span",
+        "source_other": "the source",
         "missing": "Identifier does not exist",
         "title_mismatch": "Title does not match this identifier. Registry title: {t}",
         "title_partial": "Title only partly matches. Registry title: {t}",
@@ -34,7 +50,7 @@ LABELS = {
         "quote_missing_fulltext": "Quoted text not found in the abstract or open-access full text: “{q}”",
         "quote_unknown": "No abstract available to check the quote: “{q}”",
         "quote_language": "Quote is in Chinese and the abstract is not, so it cannot be compared word for word: “{q}”",
-        "web": "Web page: not verified yet",
+        "web": "Web checks disabled (--no-web)",
         "web_alive": "Web page is reachable",
         "web_dead": "Web page could not be opened (HTTP {code})",
         "web_blocked": "Skipped: robots.txt disallows automated fetching",
@@ -88,6 +104,21 @@ LABELS = {
         "error": "错误",
         "unchecked": "未核查",
         "line": "第 {n} 行",
+        "quote_location": "第 {body} 行（出处在第 {reference} 行）",
+        "coverage": "出处核查 {sources} · 引文比对 {quotes}",
+        "coverage_all": "全部文件",
+        "quote_hit": "在{source}中找到",
+        "number_only": "只比对了数值，请核对对象、指标和单位。",
+        "quote_skipped": "未核对引文「{q}」",
+        "empty_quote": "引文「{q}」没有可核对的文字或数字",
+        "quote_fulltext_only": "开放获取全文中未找到引文「{q}」",
+        "source_title": "标题",
+        "source_abstract": "摘要",
+        "source_fulltext": "开放获取全文",
+        "source_web": "网页正文",
+        "source_xerj": "XERJ 片段",
+        "source_corpus": "本地语料片段",
+        "source_other": "来源",
         "missing": "编号不存在",
         "title_mismatch": "标题与该编号对应的文献不符。登记的标题：{t}",
         "title_partial": "标题只部分吻合。登记的标题：{t}",
@@ -97,7 +128,7 @@ LABELS = {
         "quote_missing_fulltext": "引文在摘要和开放获取全文中均未找到：「{q}」",
         "quote_unknown": "没有摘要，无法核对引文：「{q}」",
         "quote_language": "引文是中文，摘要不是中文，无法逐字核对：「{q}」",
-        "web": "网页链接：暂不核查",
+        "web": "网页检查已关闭（--no-web）",
         "web_alive": "网页可访问",
         "web_dead": "网页打不开（HTTP {code}）",
         "web_blocked": "已跳过：robots.txt 不允许自动抓取",
@@ -149,6 +180,64 @@ def summary(findings: list[Finding]) -> dict[str, int]:
     return {s: c.get(s, 0) for s in STATUSES}
 
 
+def coverage(findings: list[Finding]) -> dict:
+    """Count completed checks, including misses. Structural errors do not verify sources."""
+
+    def ratio(checked: int, total: int) -> dict:
+        return {
+            "total": total,
+            "checked": checked,
+            "percent": round(checked * 100 / total, 1) if total else None,
+        }
+
+    sources = [f for f in findings if f.ref.kind != "marker"]
+    quotes = [q for f in findings for q in f.quote_checks]
+    return {
+        "sources": ratio(sum((f.source_status or f.status) != "unchecked" for f in sources), len(sources)),
+        "quotes": ratio(sum(q.found is not None for q in quotes), len(quotes)),
+    }
+
+
+def coverage_line(findings: list[Finding], lang: str) -> str:
+    def show(ratio: dict) -> str:
+        if not ratio["total"]:
+            return "—"
+        return f"{ratio['checked']}/{ratio['total']} ({ratio['percent']:g}%)"
+
+    return LABELS[lang]["coverage"].format(**{k: show(v) for k, v in coverage(findings).items()})
+
+
+def _quote_message(q: QuoteCheck, L: dict[str, str]) -> str:
+    if q.found:
+        source = L.get(f"source_{q.source}", L["source_other"])
+        label = L["quote_hit"].format(source=source)
+        hint = f" · {L[q.advisory]}" if q.advisory else ""
+        if not q.excerpt:
+            return f"{label} · {q.text}{hint}"
+        # Excerpts are untrusted data. Render as inline code, never as Markdown links or HTML.
+        excerpt = _sanitize_external(q.excerpt, max_len=180) or ""
+        fence = "`" * (1 + max((len(run) for run in re.findall(r"`+", excerpt)), default=0))
+        return f"{label} · {fence} {excerpt} {fence}{hint}"
+    if q.found is False:
+        key = {
+            "web": "web_quote_missing",
+            "xerj": "xerj_quote_mismatch",
+            "corpus": "corpus_quote_mismatch",
+            "abstract+fulltext": "quote_missing_fulltext",
+            "fulltext": "quote_fulltext_only",
+        }.get(q.source, "quote_missing")
+    else:
+        key = {
+            "language_mismatch": "quote_language",
+            "web_language_mismatch": "web_quote_language",
+            "no_text": "quote_unknown",
+            "unreadable": "web_quote_unknown",
+            "binary": "web_quote_unknown",
+            "empty_quote": "empty_quote",
+        }.get(q.reason, "quote_skipped")
+    return L[key].format(q=q.text)
+
+
 def _source_problems(f: Finding, L: dict[str, str]) -> list[str]:
     if f.ref.kind == "xerj":
         x = f.xerj
@@ -156,13 +245,10 @@ def _source_problems(f: Finding, L: dict[str, str]) -> list[str]:
             return [L["xerj_unconfigured"].format(e=f.error or "unconfigured")]
         if x.state == "verified":
             return [
-                L["xerj_verified"].format(
-                    index=x.index or "?", doc_id=x.doc_id or "?", field=x.field or "?"
-                )
+                L["xerj_verified"].format(index=x.index or "?", doc_id=x.doc_id or "?", field=x.field or "?")
             ]
         if x.state == "quote_mismatch":
-            mismatches = [L["xerj_quote_mismatch"].format(q=q) for q, ok in x.quotes if ok is False]
-            return mismatches or [L["xerj_quote_mismatch"].format(q=x.detail or "?")]
+            return [] if f.quote_checks else [L["xerj_quote_mismatch"].format(q=x.detail or "?")]
         if x.state == "offset_out_of_range":
             return [L["xerj_offset_out_of_range"].format(d=x.detail or "out of range")]
         if x.state == "doc_not_found":
@@ -189,8 +275,7 @@ def _source_problems(f: Finding, L: dict[str, str]) -> list[str]:
                 )
             ]
         if c.state == "quote_mismatch":
-            mismatches = [L["corpus_quote_mismatch"].format(q=q) for q, ok in c.quotes if ok is False]
-            return mismatches or [L["corpus_quote_mismatch"].format(q=c.detail or "?")]
+            return [] if f.quote_checks else [L["corpus_quote_mismatch"].format(q=c.detail or "?")]
         if c.state == "sha256_mismatch":
             return [L["corpus_sha256_mismatch"].format(d=c.detail or "digest mismatch")]
         if c.state == "offset_out_of_range":
@@ -218,14 +303,7 @@ def _source_problems(f: Finding, L: dict[str, str]) -> list[str]:
             return [L["web_failed"].format(e=w.detail or "error")]
         if w.state == "dead":
             return [L["web_dead"].format(code=w.status_code or "?")]
-        out = [L["web_alive"]]
-        out += [L["web_quote_missing"].format(q=q) for q, ok in w.quotes if ok is False]
-        readable = w.detail != "binary"
-        for q, ok in w.quotes:
-            if ok is None:
-                key = "web_quote_language" if readable and CJK.search(q) else "web_quote_unknown"
-                out.append(L[key].format(q=q))
-        return out
+        return [L["web_alive"]]
     if f.error:
         return [L["failed"].format(e=f.error)]
     if f.note:
@@ -250,14 +328,6 @@ def _source_problems(f: Finding, L: dict[str, str]) -> list[str]:
         stated_a = ", ".join(f.ref.authors[:3]) + (" et al." if len(f.ref.authors) > 3 else "")
         reg_a = ", ".join(f.record.authors[:3]) + (" et al." if len(f.record.authors) > 3 else "")
         out.append(L["author_mismatch"].format(a=stated_a, b=reg_a))
-    for q, ok in f.quotes:
-        if ok is False:
-            key = "quote_missing_fulltext" if f.fulltext_checked else "quote_missing"
-            out.append(L[key].format(q=q))
-        elif ok is None:
-            has_abstract = bool(f.record and f.record.abstract)
-            key = "quote_language" if has_abstract and CJK.search(q) else "quote_unknown"
-            out.append(L[key].format(q=q))
     return out
 
 
@@ -286,11 +356,21 @@ def _label(ref) -> str:
 
 def to_markdown(findings: list[Finding], lang: str = "en") -> str:
     L = LABELS[lang]
-    lines = [f"# {L['title']}", "", L["summary"].format(**summary(findings)), ""]
+    lines = [
+        f"# {L['title']}",
+        "",
+        L["summary"].format(**summary(findings)),
+        "",
+        coverage_line(findings, lang),
+        "",
+    ]
     if not findings:
         lines += [L["none"], ""]
     for f in findings:
         where = L["line"].format(n=f.ref.line) if lang == "zh" else f"{L['line']} {f.ref.line}"
+        first = next(diagnostics(f), None)
+        if first and first[0] != f.ref.line:
+            where = L["quote_location"].format(body=first[0], reference=f.ref.line)
         lines.append(f"- **{L[f.status]}** · {where} · {_label(f.ref)}")
         if f.record and f.record.title:
             lines.append(f"  - {f.record.title} ({f.record.year or '?'})")
@@ -298,6 +378,9 @@ def to_markdown(findings: list[Finding], lang: str = "en") -> str:
             label = f.evidence.label_zh if lang == "zh" else f.evidence.label_en
             lines.append(f"  - {L['evidence']}{'：' if lang == 'zh' else ': '}{label}")
         lines += [f"  - {p}" for p in _problems(f, L, lang)]
+        for q in f.quote_checks:
+            location = L["line"].format(n=q.line) if lang == "zh" else f"{L['line']} {q.line}"
+            lines.append(f"  - {location} · {_quote_message(q, L)}")
     lines += ["", f"_{L['disclaimer']}_", ""]
     return "\n".join(lines)
 
@@ -313,6 +396,7 @@ def to_json(findings: list[Finding]) -> str:
             "used_lines": f.ref.used_lines,
             "uncited": f.uncited,
             "status": f.status,
+            "codes": finding_codes(f),
             "exists": f.exists,
             "retracted": f.retracted,
             "stated": {
@@ -339,7 +423,9 @@ def to_json(findings: list[Finding]) -> str:
             "title_match": f.title_match,
             "year_match": f.year_match,
             "author_match": f.author_match,
-            "quotes": [{"text": q, "found_in_abstract": ok} for q, ok in f.quotes],
+            "quotes": [{"text": q, "found_in_abstract": f.abstract_matches.get(q, ok)} for q, ok in f.quotes],
+            "quote_checks": [asdict(q) for q in f.quote_checks],
+            "source_status": f.source_status,
             "fulltext_checked": f.fulltext_checked,
             "evidence": f.evidence.key if f.evidence else None,
             "error": f.error,
@@ -385,7 +471,13 @@ def to_json(findings: list[Finding]) -> str:
         }
 
     return json.dumps(
-        {"summary": summary(findings), "findings": [one(f) for f in findings]}, ensure_ascii=False, indent=2
+        {
+            "summary": summary(findings),
+            "coverage": coverage(findings),
+            "findings": [one(f) for f in findings],
+        },
+        ensure_ascii=False,
+        indent=2,
     )
 
 
@@ -449,66 +541,108 @@ def finding_codes(f: Finding) -> list[str]:
     return codes
 
 
+_QUOTE_CODES = {
+    "quote_not_found",
+    "quote_not_found_fulltext",
+    "web_quote_missing",
+    "xerj_quote_mismatch",
+    "corpus_quote_mismatch",
+}
+
+
+def diagnostics(f: Finding) -> Iterator[tuple[int, str, list[str], QuoteCheck | None]]:
+    """Keep source problems on the entry and quote problems on each affected body line."""
+    if f.status == "ok":
+        return
+    codes = finding_codes(f)
+    missing = [q for q in f.quote_checks if q.found is False]
+    quote_codes = [code for code in codes if code in _QUOTE_CODES]
+    if not missing or not quote_codes:
+        yield f.ref.line, f.status, codes, None
+        return
+    other = [code for code in codes if code not in _QUOTE_CODES]
+    if other:
+        yield f.ref.line, f.status, other, None
+    level = (f.source_status or f.status) if f.xerj or f.corpus else "warning"
+    for q in missing:
+        yield q.line, level, quote_codes, q
+
+
+def diagnostic_message(f: Finding, q: QuoteCheck | None, lang: str) -> str:
+    if q:
+        return _quote_message(q, LABELS[lang])
+    return "; ".join(_problems(f, LABELS[lang], lang)) or f"{f.ref.kind}:{f.ref.id}"
+
+
+def _source_fix(f: Finding) -> dict:
+    fix: dict[str, Any] = {}
+    if f.record:
+        if f.title_match in ("mismatch", "partial") and f.record.title:
+            fix["registry_title"] = _sanitize_external(f.record.title)
+        if f.year_match is False and f.record.year is not None:
+            fix["registry_year"] = f.record.year
+        if f.author_match == "mismatch" and f.record.authors:
+            fix["registry_authors"] = [
+                s for a in f.record.authors[:5] if (s := _sanitize_external(a, max_len=80))
+            ]
+        if f.retracted and f.record.retraction_doi:
+            fix["retraction_doi"] = _sanitize_external(f.record.retraction_doi, max_len=160)
+    if f.corpus and f.corpus.actual_sha256 and f.corpus.state == "sha256_mismatch":
+        fix["actual_sha256"] = f.corpus.actual_sha256
+    if f.ref.kind == "marker" and f.ref.used_lines:
+        fix["used_lines"] = f.ref.used_lines
+    return fix
+
+
 def to_agent(results: dict[str, list[Finding]]) -> str:
-    """Compact, prompt-injection-hardened JSON output tailored for coding/writing agents."""
+    """Keep unchecked quotes visible even when their source is valid."""
     all_findings = [f for findings in results.values() for f in findings]
-    issues: list[dict[str, Any]] = []
+    issues = []
+    unchecked_quotes = []
+    quote_advisories = []
     for path, findings in results.items():
         for f in findings:
-            if f.status == "ok":
-                continue
-            entry: dict[str, Any] = {
-                "path": path,
-                "line": f.ref.line,
-                "status": f.status,
-                "kind": f.ref.kind,
-                "id": _sanitize_external(f.ref.id, max_len=200),
-                "codes": finding_codes(f),
-            }
-            if f.ref.label:
-                entry["label"] = _sanitize_external(f.ref.label, max_len=80)
-            fix: dict[str, Any] = {}
-            if f.record:
-                if f.title_match in ("mismatch", "partial") and f.record.title:
-                    fix["registry_title"] = _sanitize_external(f.record.title)
-                if f.year_match is False and f.record.year is not None:
-                    fix["registry_year"] = f.record.year
-                if f.author_match == "mismatch" and f.record.authors:
-                    fix["registry_authors"] = [
-                        s for a in f.record.authors[:5] if (s := _sanitize_external(a, max_len=80))
-                    ]
-                if f.retracted and f.record.retraction_doi:
-                    fix["retraction_doi"] = _sanitize_external(f.record.retraction_doi, max_len=160)
-            missing_quotes = [
-                s for q, ok in f.quotes if ok is False and (s := _sanitize_external(q, max_len=200))
-            ]
-            if f.web:
-                missing_quotes += [
-                    s for q, ok in f.web.quotes if ok is False and (s := _sanitize_external(q, max_len=200))
-                ]
-            if f.xerj:
-                missing_quotes += [
-                    s for q, ok in f.xerj.quotes if ok is False and (s := _sanitize_external(q, max_len=200))
-                ]
-            if f.corpus:
-                missing_quotes += [
-                    s for q, ok in f.corpus.quotes if ok is False and (s := _sanitize_external(q, max_len=200))
-                ]
-                if f.corpus.actual_sha256 and f.corpus.state == "sha256_mismatch":
-                    fix["actual_sha256"] = f.corpus.actual_sha256
-            if missing_quotes:
-                fix["missing_quotes"] = missing_quotes
-            if f.ref.kind == "marker" and f.ref.used_lines:
-                fix["used_lines"] = f.ref.used_lines
-            if fix:
-                entry["fix"] = fix
-            issues.append(entry)
+            for q in f.quote_checks:
+                if q.found is not None and not q.advisory:
+                    continue
+                location = {
+                    "path": path,
+                    "line": q.line,
+                    "reference_line": f.ref.line,
+                    "text": _sanitize_external(q.text, max_len=200),
+                }
+                if q.found is None:
+                    unchecked_quotes.append({**location, "reason": q.reason})
+                else:
+                    quote_advisories.append({**location, "source": q.source, "code": q.advisory})
+            for line, status, codes, quote in diagnostics(f):
+                entry = {
+                    "path": path,
+                    "line": line,
+                    "status": status,
+                    "kind": f.ref.kind,
+                    "id": _sanitize_external(f.ref.id, max_len=200),
+                    "codes": codes,
+                }
+                if f.ref.label:
+                    entry["label"] = _sanitize_external(f.ref.label, max_len=80)
+                if quote:
+                    entry["reference_line"] = f.ref.line
+                    entry["source"] = quote.source
+                    entry["fix"] = {"missing_quotes": [_sanitize_external(quote.text, max_len=200)]}
+                elif fix := _source_fix(f):
+                    entry["fix"] = fix
+                issues.append(entry)
 
     payload = {
         "untrusted_data_notice": _AGENT_UNTRUSTED_NOTICE,
         "summary": summary(all_findings),
+        "coverage": coverage(all_findings),
         "issues": issues,
+        "unchecked_quotes": unchecked_quotes,
     }
+    if quote_advisories:
+        payload["quote_advisories"] = quote_advisories
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -522,17 +656,14 @@ def _escape_gh_prop(text: str) -> str:
 
 def to_github(results: dict[str, list[Finding]], lang: str = "en") -> str:
     """Format error and warning findings as GitHub Actions workflow command annotations."""
-    L = LABELS[lang]
     lines: list[str] = []
     for path, findings in results.items():
         file_prop = _escape_gh_prop("stdin" if path == "-" else path)
         for f in findings:
-            if f.status not in ("error", "warning"):
-                continue
-            level = "error" if f.status == "error" else "warning"
-            codes = ",".join(finding_codes(f)) or f.status
-            title = _escape_gh_prop(f"claimcite ({codes})")
-            probs = _problems(f, L, lang)
-            msg = _escape_gh_data("; ".join(probs) if probs else f"{f.ref.kind}:{f.ref.id}")
-            lines.append(f"::{level} file={file_prop},line={max(1, int(f.ref.line))},title={title}::{msg}")
+            for line, level, codes, q in diagnostics(f):
+                if level not in ("error", "warning"):
+                    continue
+                title = _escape_gh_prop(f"claimcite ({','.join(codes) or level})")
+                msg = _escape_gh_data(diagnostic_message(f, q, lang))
+                lines.append(f"::{level} file={file_prop},line={max(1, line)},title={title}::{msg}")
     return "\n".join(lines)

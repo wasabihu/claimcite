@@ -32,7 +32,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from .models import CorpusResult
-from .xerj import _quote_in_text, _trim_excerpt, verify_xerj_span
+from .xerj import _local_excerpt, _trim_excerpt, verify_xerj_span
 
 MAX_MANIFEST_BYTES = 50 * 1024 * 1024
 MAX_CORPUS_DOC_BYTES = 10 * 1024 * 1024
@@ -499,6 +499,7 @@ class CorpusVerifier:
                 matched_excerpt=xr.matched_excerpt,
                 detail=xr.detail,
                 quotes=xr.quotes,
+                excerpts=xr.excerpts,
             )
 
         if parsed.offset_mode == "l":
@@ -520,9 +521,13 @@ class CorpusVerifier:
         else:
             span_text = full_text
 
-        quote_results = [
-            (q, _quote_in_text(q, span_text, strict_whitespace=self.config.strict_whitespace)) for q in quotes
-        ]
+        excerpts = {
+            q: excerpt
+            for q in quotes
+            if (excerpt := _local_excerpt(q, span_text, strict_whitespace=self.config.strict_whitespace))
+            is not None
+        }
+        quote_results = [(q, q in excerpts) for q in quotes]
         if any(ok is False for _, ok in quote_results):
             return CorpusResult(
                 state="quote_mismatch",
@@ -536,6 +541,7 @@ class CorpusVerifier:
                 matched_excerpt=_trim_excerpt(span_text),
                 detail="quoted text does not match corpus document",
                 quotes=quote_results,
+                excerpts=excerpts,
             )
 
         return CorpusResult(
@@ -549,4 +555,5 @@ class CorpusVerifier:
             end=parsed.end,
             matched_excerpt=_trim_excerpt(span_text),
             quotes=quote_results,
+            excerpts=excerpts,
         )

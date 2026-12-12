@@ -127,14 +127,18 @@ def test_fabricated_quote_checked_against_fulltext_warns_in_english_and_chinese(
 
     en_md = to_markdown([f], lang="en")
     zh_md = to_markdown([f], lang="zh")
-    assert f"Quoted text not found in the abstract or open-access full text: “{fake_quote}”" in en_md
-    assert f"引文在摘要和开放获取全文中均未找到：「{fake_quote}」" in zh_md
+    # PMID 40132810 has no abstract in the recorded response. Only the body was checked.
+    assert f.record.abstract is None
+    assert f"Quoted text not found in the open-access full text: “{fake_quote}”" in en_md
+    assert f"开放获取全文中未找到引文「{fake_quote}」" in zh_md
 
     payload = json.loads(to_json([f]))
     finding = payload["findings"][0]
     assert finding["fulltext_checked"] is True
     assert finding["registry"]["pmcid"] == "PMC11938218"
-    assert finding["quotes"] == [{"text": fake_quote, "found_in_abstract": False}]
+    assert finding["quotes"] == [{"text": fake_quote, "found_in_abstract": None}]
+    assert finding["quote_checks"][0]["source"] == "fulltext"
+    assert finding["quote_checks"][0]["found"] is False
 
 
 def test_non_open_access_pmcid_does_not_fetch_europepmc_fulltext_xml():

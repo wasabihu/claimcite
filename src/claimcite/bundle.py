@@ -20,7 +20,7 @@ from typing import Any
 
 from . import __version__
 from .models import Finding
-from .report import finding_codes, summary, to_json
+from .report import coverage, summary, to_json
 from .workspace import read_regular_document
 
 BUNDLE_SCHEMA = "claimcite.bundle/v1"
@@ -97,20 +97,18 @@ def build_bundle(
     file_reports = []
     for path, findings in results.items():
         base = json.loads(to_json(findings))
-        enriched_findings = []
         for f_obj, f_dict in zip(findings, base["findings"]):
-            f_dict["codes"] = finding_codes(f_obj)
             ev = _evidence_entries(f_obj)
             if ev:
                 f_dict["evidence_spans"] = ev
-            enriched_findings.append(f_dict)
-        file_reports.append({"path": path, "summary": base["summary"], "findings": enriched_findings})
+        file_reports.append({"path": path, **base})
 
     body: dict[str, Any] = {
         "schema": BUNDLE_SCHEMA,
         "tool": {"name": "claimcite", "version": __version__},
         "generated_at": ts,
         "summary": summary(all_findings),
+        "coverage": coverage(all_findings),
         "documents": doc_entries,
         "files": file_reports,
     }

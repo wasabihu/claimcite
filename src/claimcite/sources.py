@@ -936,7 +936,12 @@ class Lookup:
             id_list = ",".join(quote(a, safe="/") for a in chunk)
             url = f"{ARXIV_API}{id_list}&max_results={len(chunk)}"
             try:
-                body = self.http(url)
+                # A socket read timeout escapes http_get's HTTP/URL retries. Retry the
+                # batch once through the same rate limiter, never once per paper.
+                try:
+                    body = self.http(url)
+                except TimeoutError:
+                    body = self.http(url)
                 parsed = parse_arxiv(body)
             except Exception as e:  # noqa: BLE001
                 out.update(dict.fromkeys(chunk, LookupFailed(f"arXiv: {type(e).__name__}: {cache_key(str(e))}")))

@@ -5,7 +5,7 @@ from urllib.parse import quote
 import pytest
 from conftest import FIXTURES, FakeHttp
 
-from claimcite.check import check_text
+from claimcite.check import check_text, quote_found
 from claimcite.evidence import evidence_level
 from claimcite.net import NotFound
 from claimcite.sources import Lookup, LookupFailed, parse_pubmed
@@ -223,3 +223,61 @@ def test_pubmed_esearch_failure_warns_on_stderr_without_leaking_api_key_and_fall
     err = capsys.readouterr().err
     assert "claimcite: PubMed" in err
     assert "SECRET_NCBI_KEY" not in err
+
+
+@pytest.mark.parametrize(
+    ("pmid", "original", "altered"),
+    [
+        (
+            "31055709",
+            "intakes of 3.5 cups/day for all-cause mortality",
+            "intakes of 35 cups/day for all-cause mortality",
+        ),
+        (
+            "33237064",
+            "lumbar spine BMD (SMD = 0.233; 95% CI: 0.073 to 0.392; P < 0.001)",
+            "lumbar spine BMD (SMD = 0.233; 95% CI: 0.073 to 0.392; P > 0.001)",
+        ),
+    ],
+)
+def test_numeric_edit_in_recorded_abstract_warns(pmid, original, altered):
+    http = FakeHttp({f"efetch.fcgi?db=pubmed&id={pmid}&": "pubmed_efetch.xml"})
+    lookup = Lookup(http=http, workers=1)
+    (good,) = check_text(f'Source: "{original}". PMID: {pmid}', lookup)
+    (bad,) = check_text(f'Source: "{altered}". PMID: {pmid}', lookup)
+    assert good.status == "ok"
+    assert good.quotes == [(original, True)]
+    assert bad.status == "warning"
+    assert bad.quotes == [(altered, False)]
+
+
+@pytest.mark.parametrize(
+    ("quote", "source", "expected"),
+    [
+        ("5 mg daily", "15 mg daily", False),
+        ("3.5 mg daily", "−3.5 mg daily", False),
+        ("risk rose 3.5", "risk rose 3.5%", False),
+        ("rate was 5%", "rate was 5‰", False),
+        ("age ≥65 years", "age ≤65 years", False),
+        ("P <= 0.05", "P ≤ 0.05", True),
+        ("P >= 0.05", "P ≥ 0.05", True),
+        ("-3.5%", "−３．５ ％", True),
+        ("3.5 cups", "3·5 cups", True),
+    ],
+)
+def test_quote_matches_complete_numbers(quote, source, expected):
+    assert quote_found(quote, source) is expected
+
+
+@pytest.mark.parametrize(
+    ("quote", "expected"),
+    [
+        ("Coffee consumption…previous studies", True),
+        ("previous studies...Coffee consumption", False),
+        ("previous studies…previous studies", False),
+        ("…", None),
+    ],
+)
+def test_omissions_preserve_source_order(quote, expected):
+    source = "Coffee consumption has been associated with decreased mortality in previous studies"
+    assert quote_found(quote, source) is expected

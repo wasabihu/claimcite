@@ -8,9 +8,9 @@ from pathlib import Path
 
 from .evidence import UNKNOWN, evidence_level
 from .extract import extract_references
-from .models import Finding, Record, Reference, XerjResult
+from .models import Finding, QuoteCheck, QuoteSpan, Record, Reference, XerjResult
 from .sources import Lookup, LookupFailed
-from .text import CJK, compare_authors, compare_titles, quote_found
+from .text import CJK, compare_authors, compare_titles, is_number, letters, quote_excerpt, quote_found
 from .web import check_page
 from .xerj import XERJ_STATUS_MAP, extract_source_field, parse_xerj_uri, verify_xerj_span
 
@@ -32,7 +32,10 @@ def check_reference(
     verifiers: object | None = None,
 ) -> Finding:
     if ref.kind == "marker":
-        return Finding(ref, status="error")
+        f = Finding(ref, status="error")
+        for q in ref.quotes:
+            _record_quote(f, q, None, None, "dangling_citation")
+        return f
     f = _check_source_reference(
         ref,
         lookup,
@@ -41,16 +44,94 @@ def check_reference(
         corpus_verifier=corpus_verifier,
         verifiers=verifiers,
     )
+    f.source_status = f.status
+    if ref.quotes and not f.quote_checks:
+        _other_quotes(f)
+    f.quote_checks.sort(key=lambda check: check.line)
     if ref.uncited:
         f.uncited = True
         f.status = "error"
     return f
 
 
+def _record_quote(
+    f: Finding,
+    q: str,
+    found: bool | None,
+    source: str | None,
+    reason: str | None = None,
+    excerpt: str | None = None,
+) -> None:
+    advisory = "number_only" if found is True and is_number(q) else None
+    for span in f.ref.quote_spans.get(q, [QuoteSpan(f.ref.line, f.ref.line)]):
+        f.quote_checks.append(QuoteCheck(span.line, q, found, source, reason, excerpt, advisory))
+
+
+def _other_quotes(f: Finding) -> None:
+    """Account for all quotes, including when the source itself could not be checked."""
+    result = f.web or f.xerj or f.corpus
+    answers = dict(result.quotes if result else f.quotes)
+    for q in f.ref.quotes:
+        found = answers.get(q)
+        source = "web" if f.web else f.ref.kind
+        excerpt = None
+        reason = None
+        if found and result:
+            excerpt = result.excerpts.get(q)
+        elif found is None:
+            if f.web and not letters(q):
+                reason = "empty_quote"
+            elif f.web and f.web.state == "alive":
+                reason = f.web.detail or ("web_language_mismatch" if CJK.search(q) else "unreadable")
+            elif result:
+                reason = result.state
+            elif f.ref.kind == "url":
+                reason = "web_skipped"
+            elif f.exists is False:
+                reason = "identifier_not_found"
+            else:
+                reason = f.note or ("lookup_failed" if f.error else "unavailable")
+        _record_quote(f, q, found, source if found is not None else None, reason, excerpt)
+
+
+def _registry_quotes(f: Finding, record: Record, lookup: Lookup | None) -> None:
+    """Keep the abstract answer independent of title and full-text fallback."""
+    fulltext = None
+    attempted = False
+    for q in f.ref.quotes:
+        if not letters(q):
+            f.quotes.append((q, None))
+            _record_quote(f, q, None, None, "empty_quote")
+            continue
+        found = f.abstract_matches[q] = quote_found(q, record.abstract)
+        source, original = "abstract", record.abstract
+        if not found and quote_found(q, record.title):
+            found, source, original = True, "title", record.title
+        elif found is False or (not record.abstract and not CJK.search(q)):
+            if not attempted and callable(getattr(lookup, "fulltext", None)):
+                attempted = True
+                fulltext = lookup.fulltext(record)
+                f.fulltext_checked = bool(fulltext)
+            if fulltext:
+                hit = quote_found(q, fulltext)
+                if hit is not None:
+                    source = "abstract+fulltext" if found is False and not hit else "fulltext"
+                    found, original = hit, fulltext
+        reason = None
+        if found is None:
+            source = None
+            reason = "language_mismatch" if record.abstract and CJK.search(q) else "no_text"
+        excerpt = quote_excerpt(q, original) if found and original else None
+        f.quotes.append((q, found))
+        _record_quote(f, q, found, source, reason, excerpt)
+
+
 def _check_corpus_reference(ref: Reference, corpus_verifier: object | None) -> Finding:
     from .corpus import CORPUS_STATUS_MAP, CorpusConfig, CorpusVerifier
 
-    verifier = corpus_verifier if isinstance(corpus_verifier, CorpusVerifier) else CorpusVerifier(CorpusConfig())
+    verifier = (
+        corpus_verifier if isinstance(corpus_verifier, CorpusVerifier) else CorpusVerifier(CorpusConfig())
+    )
     result = verifier.verify_uri(ref.id, quotes=ref.quotes)
     status = CORPUS_STATUS_MAP.get(result.state, "unchecked")
     exists: bool | None = None
@@ -235,17 +316,7 @@ def _compare(f: Finding, lookup: Lookup | None = None) -> Finding:
         # Papers have online, print and issue years; any of them, give or take one, is fine.
         f.year_match = any(abs(ref.year - y) <= 1 for y in years)
     f.author_match = compare_authors(ref.authors, record.authors)
-    text = " ".join(filter(None, [record.title, record.abstract]))
-    f.quotes = [(q, quote_found(q, record.abstract and text)) for q in ref.quotes]
-    if (
-        f.quotes
-        and any(ok is False or (ok is None and not record.abstract and not CJK.search(q)) for q, ok in f.quotes)
-        and callable(getattr(lookup, "fulltext", None))
-    ):
-        ft = lookup.fulltext(record)
-        if ft:
-            f.fulltext_checked = True
-            f.quotes = [(q, ok if ok is True else quote_found(q, ft)) for q, ok in f.quotes]
+    _registry_quotes(f, record, lookup)
     f.evidence = (
         evidence_level(record.pub_types, record.humans, record.animals)
         if record.source == "pubmed"
@@ -406,7 +477,18 @@ def _filter_by_changed_lines(
             if is_bib and r.label:
                 origins = bib_cite_origins.get((path, r.label), {})
                 cited_in_tex_diff = any(bool(lines_for(tp) & tlines) for tp, tlines in origins.items())
-            if r.line in file_changed or any(ln in file_changed for ln in r.used_lines) or cited_in_tex_diff:
+            if r.line in file_changed or cited_in_tex_diff:
+                kept.append(r)
+                continue
+            touched = {
+                q: selected
+                for q, spans in r.quote_spans.items()
+                if (selected := [s for s in spans if s.touches(file_changed)])
+            }
+            if touched or file_changed.intersection(r.used_lines):
+                if r.quote_spans:
+                    r.quote_spans = touched
+                    r.quotes = list(touched)
                 kept.append(r)
         filtered[path] = kept
     return filtered

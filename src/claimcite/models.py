@@ -4,6 +4,16 @@ from dataclasses import dataclass
 from dataclasses import field as dc_field
 
 
+@dataclass(frozen=True)
+class QuoteSpan:
+    line: int
+    end_line: int
+    marker_line: int | None = None
+
+    def touches(self, lines: set[int]) -> bool:
+        return self.marker_line in lines or any(n in lines for n in range(self.line, self.end_line + 1))
+
+
 @dataclass
 class Reference:
     """One citation as written in the document."""
@@ -20,6 +30,11 @@ class Reference:
     used_lines: list[int] = dc_field(default_factory=list)  # body line numbers citing [label]
     uncited: bool = False  # True when a numbered/footnote/BibTeX entry is never cited in the text
     authors: list[str] = dc_field(default_factory=list)  # author names/surnames as stated in document
+    quote_spans: dict[str, list[QuoteSpan]] = dc_field(default_factory=dict)
+
+    @property
+    def quote_lines(self) -> dict[str, list[int]]:
+        return {text: [s.line for s in spans] for text, spans in self.quote_spans.items()}
 
 
 @dataclass
@@ -59,6 +74,7 @@ class WebResult:
     status_code: int | None = None
     detail: str | None = None
     quotes: list[tuple[str, bool | None]] = dc_field(default_factory=list)
+    excerpts: dict[str, str] = dc_field(default_factory=dict)
 
 
 @dataclass
@@ -75,6 +91,7 @@ class XerjResult:
     matched_excerpt: str | None = None
     detail: str | None = None
     quotes: list[tuple[str, bool | None]] = dc_field(default_factory=list)
+    excerpts: dict[str, str] = dc_field(default_factory=dict)
 
 
 @dataclass
@@ -92,6 +109,20 @@ class CorpusResult:
     matched_excerpt: str | None = None
     detail: str | None = None
     quotes: list[tuple[str, bool | None]] = dc_field(default_factory=list)
+    excerpts: dict[str, str] = dc_field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class QuoteCheck:
+    """A comparison at one occurrence in the citing document."""
+
+    line: int
+    text: str
+    found: bool | None
+    source: str | None
+    reason: str | None = None
+    excerpt: str | None = None
+    advisory: str | None = None  # A limitation of a successful match, independent of the verdict.
 
 
 @dataclass
@@ -115,3 +146,6 @@ class Finding:
     found_via: str | None = None  # "crossref" | "pubmed": a written-out reference found by title search
     note: str | None = None  # not_found | book | cjk | no_title | search_off (written-out references only)
     uncited: bool = False
+    source_status: str | None = None  # before structural errors such as an uncited entry
+    abstract_matches: dict[str, bool | None] = dc_field(default_factory=dict)
+    quote_checks: list[QuoteCheck] = dc_field(default_factory=list)

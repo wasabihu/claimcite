@@ -113,3 +113,91 @@ def test_bracket_and_emphasis_wrappers_are_trimmed_from_identifiers():
         ("doi", "10.1016/s0140-6736(10)61388-8"),
         ("url", f"{scheme}example.org/who-facts"),
     ]
+
+
+def test_quote_lines_keep_repetitions_and_wrapped_opening_lines():
+    text = (
+        'First "same words"[1].\n'
+        'Second "same words" and “same words”[1].\n'
+        'Third "quote starts\n'
+        'elsewhere"[1].\n\n'
+        "## References\n[1] PMID: 31055709"
+    )
+    (ref,) = extract_references(text)
+    assert ref.line == 7
+    assert ref.used_lines == [1, 2, 4]
+    assert ref.quotes == ["same words", "quote starts elsewhere"]
+    assert ref.quote_lines == {"same words": [1, 2, 2], "quote starts elsewhere": [3]}
+
+
+def test_quote_lines_distinguish_identical_text_before_and_after_two_ids():
+    first, second = extract_references(
+        'Observation "same words"\nPMID: 31055709. PMID: 30221596 reports\n"same words".'
+    )
+    assert first.line == second.line == 2
+    assert first.quote_lines == {"same words": [1]}
+    assert second.quote_lines == {"same words": [3]}
+
+
+def test_quote_lines_for_both_author_year_styles_are_in_document_order():
+    (ref,) = extract_references(
+        'Kim (2019) reported\n"same words".\n'
+        'Later "same words" (Kim, 2019).\n\n'
+        "## References\nKim Y (2019). Coffee and mortality. PMID: 31055709"
+    )
+    assert ref.quotes == ["same words"]
+    assert ref.quote_lines == {"same words": [2, 3]}
+
+
+def test_quote_lines_ignore_duplicate_links_to_one_occurrence():
+    (ref,) = extract_references(
+        'One "same words"[1] (Kim, 2019).\n\n'
+        "## References\n[1] Kim Y (2019). Coffee and mortality. PMID: 31055709"
+    )
+    assert ref.quote_lines == {"same words": [1]}
+
+
+def test_quote_lines_for_local_links_footnotes_and_dangling_markers():
+    refs = extract_references(
+        'Evidence "local words"\n[doc][1].\n'
+        'Other "web words"[^n].\n'
+        'Missing "unlinked words"\n[3].\n\n'
+        "[1]: xerj://idx/id#b=0\n[^n]: https://example.org"
+    )
+    assert {r.label: r.quote_lines for r in refs} == {
+        "1": {"local words": [1]},
+        "^n": {"web words": [3]},
+        "3": {"unlinked words": [4]},
+    }
+
+
+def test_quote_lines_for_unlinked_references_follow_list_markup():
+    first, second = extract_references(
+        '## References\n- **Kim Y (2019). A title.**\n  "same words".\n'
+        '- Smith, John. "Title of the Paper." Journal, 2020.'
+    )
+    assert first.quote_lines == {"same words": [3]}
+    assert second.quote_lines == {}
+
+
+def test_quote_lines_respect_other_citations_in_the_same_sentence():
+    for first, second in [("[1]", "PMID: 31055709"), ("PMID: 31055709", "[1]")]:
+        refs = extract_references(
+            f'First "same words" {first},\nothers "same words" {second}.\n\n## References\n[1] PMID: 33237064'
+        )
+        direct, numbered = refs
+        assert direct.quote_lines == {"same words": [1 if first.startswith("PMID") else 2]}
+        assert numbered.quote_lines == {"same words": [1 if first == "[1]" else 2]}
+
+
+def test_quote_lines_for_adjacent_markers_and_author_year_in_same_sentence():
+    refs = extract_references(
+        'First "same words" (Kim, 2019),\nothers "same words"[1][2].\n\n'
+        "## References\n[1] PMID: 33237064\n[2] PMID: 30221596\n"
+        "Kim Y (2019). Coffee. PMID: 31055709"
+    )
+    assert [r.quote_lines for r in refs] == [
+        {"same words": [2]},
+        {"same words": [2]},
+        {"same words": [1]},
+    ]

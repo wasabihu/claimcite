@@ -20,6 +20,8 @@ $ claimcite check examples/sample.md --lang zh
 
 通过 1 · 警告 2 · 错误 2 · 未核查 0
 
+出处核查 5/5 (100%) · 引文比对 2/2 (100%)
+
 - **错误** · 第 7 行 · `doi:10.1016/s0140-6736(10)61388-8`
   - 标题与该编号对应的文献不符。登记的标题：Worldwide burden of disease from exposure to
     second-hand smoke: a retrospective analysis of data from 192 countries.
@@ -29,7 +31,7 @@ $ claimcite check examples/sample.md --lang zh
   - 编号不存在
 - **警告** · 第 11 行 · `pmid:33237064`
   - 研究类型（PubMed 标注）：系统综述 / 荟萃分析
-  - 引文在摘要中没有找到（可能在全文里）：「calcium and vitamin D supplementation cured
+  - 第 11 行 · 引文在摘要中没有找到（可能在全文里）：「calcium and vitamin D supplementation cured
     osteoporosis in all women」
 ...
 ```
@@ -85,7 +87,26 @@ claimcite verify-bundle audit.bundle.json --check-docs
 
 只要有一条引用出错，退出码就是 1，可以直接放进 CI 当检查关卡（用 `--fail-on warning|never` 调整严格程度）。设置环境变量 `NCBI_API_KEY` 可以提高 PubMed 的访问频率上限；OpenAlex 免 Key 开箱可用（`OPENALEX_API_KEY` 与 `OPENALEX_MAILTO` 为可选配置）。
 
+### 如何看核查结果
+
+**覆盖率衡量查了多少。** 文献或引文查过但有误，也计入已核查。零分母显示为 `—`，在 JSON 中为 `null`。
+
+- **出处核查**按识别出的来源条目计数。同一条文末参考文献被引用三次只算一条。悬空编号仍报错，未被引用的条目仍按实际查询结果计算覆盖率。关闭网页检查、请求失败等情况会降低覆盖率。
+- **引文比对**按每处引文和关联出处计数。同一段话在三行中分别引用就有三次比对。跨语言无法逐字核对、页面只有 PDF、编号悬空等情况均计入分母。没有提取到的转述不在统计范围内。
+
+假设第 1、3、5 行都引用第 8 行的文献，只有第 5 行把 `3.5` 写成了 `35`。报告和代码审查注解会指出第 5 行。跨行引文定位到引号起始行。`--diff` 只比较改动涉及的引文，改到文末标识符所在行时会重新核对关联的全部引文。核对时保留数值符号，省略号两端必须按原文顺序出现。
+
+英文直引号内的短数字（如 `"76%"`）也会纳入比对。核查时跳过 Markdown 开头已闭合的 YAML 元数据，保留正文原始行号。比对论文和网页时，`19,114`、`19 114` 与 `19114` 视为同一个数，单独的 `114` 无法匹配这个数。此规则按每三位一组处理，不推断地区格式。本地 `xerj://` 和 `corpus://` 仍按原文及配置的空白规则核查，同时拦截从 `62.9%` 中截取 `2.9%` 这类情况。
+
+CLI 与 MCP 的 JSON 保留原先的 `summary`，另提供 `coverage.sources` 和 `coverage.quotes`，各含 `checked`、`total` 和 `percent`。每条结果的 `line` 仍指向来源，`quote_checks` 逐处给出正文行号、引文、是否命中、核查位置、未核原因及可还原的原文片段。v0.10 起 `quotes[].found_in_abstract` 只回答摘要是否命中，取不到摘要时为 `null`。需要最终比对结果时请读取 `quote_checks[].found`。Agent 格式把无法比对的引文放在 `unchecked_quotes`，引文问题同时给出 `line` 与 `reference_line`。
+
+**引用数字时，尽量把对象和单位放进引号。** 同一篇论文里，`107` 可能是某个分组的人数。只引用 `"107"` 并找到匹配时，报告会提示核对上下文。改用 `"107 participants"` 等含义更完整的原文，可以缩小匹配范围。此提示保留原判定、覆盖率和退出码。JSON 在对应的 `quote_checks[].advisory` 中标记 `number_only`，Agent 有提示时另列 `quote_advisories`。
+
+网页体验版只关联同一行标识符之前的引文，单次最多处理 15 条来源，超限条目仍计入覆盖率分母。跨行编号引用和开放获取全文请用 CLI 或 MCP。
+
 ### 查询缓存
+
+CLI 和 MCP 查询 arXiv 时，若读取响应直接超时，会按原限速重试该批一次。再次超时的条目标为未核查，保留失败原因。
 
 查询成功的记录会在磁盘上缓存 **30 天**（默认 `~/.cache/claimcite/v1/`，或 `$XDG_CACHE_HOME/claimcite/v1/`），改一行再跑不会把所有请求重发一遍。查询失败不缓存。单次运行想绕过缓存，加 `--no-cache`。
 
@@ -121,7 +142,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wasabihu/claimcite@v0.9.0
+      - uses: wasabihu/claimcite@v0.10.0
         with:
           files: "docs/**/*.md"  # 默认：所有 Markdown 文件
           fail-on: error         # 也可以是 warning、never
@@ -138,7 +159,7 @@ jobs:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.9.0
+    rev: v0.10.0
     hooks:
       - id: claimcite
         # args: [--no-web]   # 更快：不抓普通网页链接

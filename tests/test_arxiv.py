@@ -1,9 +1,12 @@
 """Tests for arXiv extraction, Atom lookup, DataCite DOIs, and caching."""
 
 from pathlib import Path
+from unittest.mock import Mock, call
 
-from conftest import FakeHttp
+from conftest import FIXTURES, FakeHttp
+from test_net import FakeResponse
 
+from claimcite import net
 from claimcite.cache import CachedHttp
 from claimcite.check import check_text
 from claimcite.extract import extract_references
@@ -94,3 +97,42 @@ def test_arxiv_batch_prefetch_and_disk_cache(tmp_path):
 def test_parse_arxiv_handles_missing():
     missing_xml = Path(__file__).parent / "fixtures" / "arxiv_missing.xml"
     assert parse_arxiv(missing_xml.read_text(encoding="utf-8")) == {}
+
+
+def test_arxiv_read_timeout_retries_the_same_batch_through_rate_limiter(monkeypatch):
+    first = FakeResponse(b"")
+    first.read = Mock(side_effect=TimeoutError("read timed out"))
+    second = FakeResponse((FIXTURES / "arxiv_batch.xml").read_bytes())
+    opener = Mock(side_effect=[first, second])
+    sleeps = []
+    monkeypatch.setattr(net.urllib.request, "urlopen", opener)
+    monkeypatch.setattr(net, "_next_slot", {})
+    monkeypatch.setattr(net.time, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(net.time, "sleep", sleeps.append)
+    text = "See arXiv:1706.03762\n\nMissing arXiv:9912.99999"
+    hits = check_text(text, Lookup(workers=1))
+    assert [f.status for f in hits] == ["ok", "error"]
+    assert hits[0].record.arxiv == "1706.03762"
+    assert hits[1].exists is False
+    url = "https://export.arxiv.org/api/query?id_list=1706.03762,9912.99999&max_results=2"
+    assert [c.args[0].full_url for c in opener.call_args_list] == [url, url]
+    assert sleeps == [3.0]
+
+
+def test_arxiv_persistent_timeout_stops_after_one_retry_and_keeps_quotes_unchecked():
+    http = Mock(side_effect=TimeoutError("read timed out"), spec=lambda url: None)
+    text = 'Excerpt "The dominant sequence transduction models" arXiv:1706.03762'
+    (f,) = check_text(text, Lookup(http, workers=1))
+    url = "https://export.arxiv.org/api/query?id_list=1706.03762&max_results=1"
+    assert http.call_args_list == [call(url), call(url)]
+    assert f.status == "unchecked" and f.exists is None
+    assert "TimeoutError" in f.error
+    (q,) = f.quote_checks
+    assert q.found is None and q.reason == "lookup_failed"
+
+
+def test_arxiv_other_failures_do_not_repeat_the_request():
+    http = Mock(side_effect=OSError("offline"), spec=lambda url: None)
+    (f,) = check_text("See arXiv:1706.03762", Lookup(http, workers=1))
+    assert f.status == "unchecked" and "offline" in f.error
+    http.assert_called_once()

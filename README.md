@@ -20,6 +20,8 @@ $ claimcite check examples/sample.md
 
 1 ok · 2 warnings · 2 errors · 0 not checked
 
+Sources checked 5/5 (100%) · Quotes compared 2/2 (100%)
+
 - **Error** · line 7 · `doi:10.1016/s0140-6736(10)61388-8`
   - Title does not match this identifier. Registry title: Worldwide burden of disease from
     exposure to second-hand smoke: a retrospective analysis of data from 192 countries.
@@ -29,7 +31,7 @@ $ claimcite check examples/sample.md
   - Identifier does not exist
 - **Warning** · line 11 · `pmid:33237064`
   - Study type (as tagged by PubMed): Systematic review / meta-analysis
-  - Quoted text not found in the abstract (it may be in the full text): “calcium and vitamin D
+  - line 11 · Quoted text not found in the abstract (it may be in the full text): “calcium and vitamin D
     supplementation cured osteoporosis in all women”
 ...
 ```
@@ -102,7 +104,26 @@ cat article.md | claimcite check -
 The exit code is 1 when any citation has an error, so it works as a CI gate (`--fail-on warning|never` to tune).
 Set `NCBI_API_KEY` to raise PubMed's rate limit. OpenAlex works out of the box with no API key (`OPENALEX_API_KEY` and `OPENALEX_MAILTO` are optional).
 
+### Reading the report
+
+**Coverage measures how much was checked.** A completed check counts even when it finds a problem. An empty denominator displays as `—` or JSON `null`.
+
+- **Sources checked** counts detected entries. Three citations to one reference-list entry count as a single source. Dangling markers remain errors and are excluded from this denominator. An uncited entry only counts as checked if its source was checked. Disabled web checks and lookup failures reduce coverage.
+- **Quotes compared** counts each quotation paired with each source. Repeating a quote on three lines counts three times. Cross-language quotes, unreadable PDFs and quotes with dangling markers remain in the denominator. Unextracted paraphrases are outside the scope of this metric.
+
+Suppose lines 1, 3 and 5 cite the entry on line 8. If only line 5 changes `3.5` to `35`, the report and review annotations point to line 5. Wrapped quotes use the line of their opening mark. `--diff` scopes comparisons to affected quotes. Changing the identifier line rechecks all attached quotes. Numeric symbols are significant and fragments separated by ellipses must occur in order.
+
+Short numbers in straight quotes such as `"76%"` count as quotations. The checker skips a closed YAML header at the start of a Markdown document and preserves body line numbers. For papers and web pages, `19,114`, `19 114` and `19114` match as the same value. A trailing group such as `114` cannot stand in for the full number. This rule assumes three-digit grouping and does not infer the locale. Local `xerj://` and `corpus://` checks keep their literal matching and whitespace rules while rejecting partial numbers such as `2.9%` inside `62.9%`.
+
+CLI and MCP JSON keep the original `summary` and add `coverage.sources` and `coverage.quotes`, each with `checked`, `total` and `percent`. The finding's `line` still points to the source. Each `quote_checks` entry gives the body line, text, match result, source, reason for a skipped comparison and a short source excerpt when recoverable. From v0.10, `quotes[].found_in_abstract` describes only the abstract and is `null` when there is no abstract. Use `quote_checks[].found` for the final result. Agent output lists `unchecked_quotes` separately and reports both `line` and `reference_line` for quote issues.
+
+**Quote the group or unit along with the number.** A paper might use `107` for a subgroup. When `"107"` matches, the report prompts you to check the context. Quoting a longer phrase such as `"107 participants"` narrows the match. This reminder leaves the verdict, coverage and exit code unchanged. JSON sets `quote_checks[].advisory` to `number_only` for these matches. Agent output lists them in `quote_advisories` when present.
+
+The browser playground links quotes preceding an identifier on the same line. It processes up to 15 entries per run and includes over-limit entries in the coverage denominator. Use CLI or MCP for cross-line numbered citations and open-access full text.
+
 ### Lookup cache
+
+If reading an arXiv response raises a timeout, CLI and MCP retry that batch once at the usual request rate. A second timeout leaves the affected entries unchecked with the reason recorded.
 
 Successful registry responses are cached on disk for **30 days** (default `~/.cache/claimcite/v1/`,
 or `$XDG_CACHE_HOME/claimcite/v1/`), so re-running after a one-line edit does not repeat every
@@ -141,7 +162,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wasabihu/claimcite@v0.9.0
+      - uses: wasabihu/claimcite@v0.10.0
         with:
           files: "docs/**/*.md"  # default: every Markdown file
           fail-on: error         # or: warning, never
@@ -157,7 +178,7 @@ The report also appears in the job summary. Runs on Linux and macOS runners.
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.9.0
+    rev: v0.10.0
     hooks:
       - id: claimcite
         # args: [--no-web]   # faster: skip ordinary web links

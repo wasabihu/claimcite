@@ -17,9 +17,12 @@ body quotes to the matching reference-list entry.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from itertools import pairwise
+from typing import NamedTuple
 
-from .models import Reference
+from .models import QuoteSpan, Reference
+from .text import is_number
 
 _ASCII_TOKEN = r"[^\s<>\"'\u0080-\uffff]+"
 # No re.I here: case-folding would make the non-ASCII exclusion also drop "s" and "k" (ſ, K).
@@ -52,7 +55,7 @@ TITLE_RE = re.compile(r"\(\d{4}[^)]*\)\.\s*(.+?)(?:\.\s|\.?\s*$|[：:]\s*[「“
 JOURNAL_ONLY = re.compile(r"^[^.?!]{3,150},\s*\d+\s*(?:\(\d+\))?\s*(?:,\s*[eE]?\d+(?:[-–]\d+)?)?$")
 # "Is it true? Psychological Science, 26": title ends at the question mark.
 TITLE_THEN_JOURNAL = re.compile(r"^(.+?[?!])\s+[A-Z][^?!]*,\s*\d+.*$")
-QUOTE_RES = [re.compile(r"「(.+?)」"), re.compile(r"“(.+?)”"), re.compile(r"\"([^\"]{4,}?)\"")]
+QUOTE_RES = [re.compile(r"「(.+?)」"), re.compile(r"“(.+?)”"), re.compile(r'"([^"]*)"')]
 LEADING_NOISE = re.compile(
     r"^(?:\s|[.；;,，、]|（[^）]*）|\([^)]*\)(?=\s*[；;])|[-*]\s*|来源[：:]|Sources?:)+", re.IGNORECASE
 )
@@ -294,6 +297,12 @@ def _extract_stated_authors(seg: str, year_m: re.Match | None) -> list[str]:
     return _parse_author_list(tail, allow_bare_surname=allow_bare)
 
 
+class _Quote(NamedTuple):
+    text: str
+    start: int
+    end: int
+
+
 @dataclass
 class _Block:
     text: str
@@ -304,9 +313,44 @@ class _Block:
     is_list_item: bool
     is_table: bool
     label: str | None
+    _linked: set[tuple[int, int]] = field(default_factory=set)
+
+    def link_quotes(
+        self, ref: Reference, quotes: list[_Quote], offset: int = 0, marker_line: int | None = None
+    ) -> None:
+        """A numbered and an author-year marker can identify the very same occurrence."""
+        for text, start, end in quotes:
+            pos = offset + start
+            key = (id(ref), pos)
+            if key in self._linked:
+                continue
+            self._linked.add(key)
+            if text not in ref.quote_spans:
+                ref.quotes.append(text)
+            span = QuoteSpan(self.char_lines[pos], self.char_lines[offset + end - 1], marker_line)
+            ref.quote_spans.setdefault(text, []).append(span)
 
 
-def _build_blocks(text: str) -> list[_Block]:
+def _body_lines(text: str) -> list[str]:
+    """Blank a closed YAML header without shifting citation or diff line numbers."""
+    lines = text.splitlines()
+    if not lines or lines[0].lstrip("\ufeff").rstrip() != "---":
+        return lines
+    has_field = False
+    for i in range(1, len(lines)):
+        line = lines[i].rstrip()
+        if line in ("---", "..."):
+            if has_field:
+                lines[: i + 1] = [""] * (i + 1)
+            break
+        if re.match(r"^[\w.-]+:(?:\s|$)", line):
+            has_field = True
+        elif line and not line.startswith((" ", "\t", "#", "- ")):
+            break  # A Markdown horizontal rule followed by ordinary prose.
+    return lines
+
+
+def _build_blocks(lines: list[str]) -> list[_Block]:
     blocks: list[_Block] = []
     cur_parts: list[tuple[int, str]] = []
     cur_in_ref = False
@@ -343,7 +387,7 @@ def _build_blocks(text: str) -> list[_Block]:
         cur_is_list = False
         cur_label = None
 
-    for lineno, raw_line in enumerate(text.splitlines(), start=1):
+    for lineno, raw_line in enumerate(lines, start=1):
         if FENCE_RE.match(raw_line):
             flush()
             fenced = not fenced
@@ -426,19 +470,32 @@ def _inside_link(line: str, pos: int) -> bool:
     )
 
 
-def _quotes_before(line: str, start: int, end: int) -> list[str]:
+def _is_quotation(m: re.Match[str]) -> bool:
+    # Pair straight quotes before filtering, so "ok" and "76%" never yield " and ".
+    return m[0][0] != '"' or len(m[1]) >= 4 or is_number(m[1])
+
+
+def _quotes_before(line: str, start: int, end: int) -> list[_Quote]:
     """Quotes in the sentence that closes at ``end``, not earlier than ``start``."""
     spans = sorted(
         (m.start(), m.end(), re.sub(r"\s+", " ", m.group(1)).strip())
         for rx in QUOTE_RES
         for m in rx.finditer(line, start, end)
+        if _is_quotation(m)
     )
     for m in SENTENCE_END.finditer(line, start, end):
         inside = any(s <= m.start() < e for s, e, _ in spans)
         tail = line[m.end() : end]
         if not inside and any(ch.isalnum() for ch in tail) and not _LINK_LABEL_ONLY.fullmatch(tail):
             start = m.end()  # a sentence ended before the citation; its quotes belong to something else
-    return [q for s, _, q in spans if s >= start]
+    # In '"first"[1], then "second" PMID: ...' the earlier quote already has its own source.
+    for (_, prev_end, _), (next_start, _, _) in pairwise(spans):
+        between = line[prev_end:next_start]
+        if _has_own_marker(between) or any(
+            rx.search(between) for rx in (DOI_RE, PMID_RE, ARXIV_RE, URL_RE, XERJ_RE, CORPUS_RE)
+        ):
+            start = max(start, next_start)
+    return [_Quote(q, s, e) for s, e, q in spans if s >= start]
 
 
 def _has_own_marker(after: str) -> bool:
@@ -450,13 +507,14 @@ def _has_own_marker(after: str) -> bool:
     return False
 
 
-def _quotes_in_clause(clause: str) -> list[str]:
+def _quotes_in_clause(clause: str) -> list[_Quote]:
     spans = sorted(
         (m.start(), m.end(), re.sub(r"\s+", " ", m.group(1)).strip())
         for rx in QUOTE_RES
         for m in rx.finditer(clause)
+        if _is_quotation(m)
     )
-    return [q for _, end, q in spans if not _has_own_marker(clause[end:])]
+    return [_Quote(q, start, end) for start, end, q in spans if not _has_own_marker(clause[end:])]
 
 
 def _first_clause(tail: str, has_next_hit: bool) -> str:
@@ -467,8 +525,10 @@ def _first_clause(tail: str, has_next_hit: bool) -> str:
     return "" if has_next_hit else tail
 
 
-def _describe(segment: str) -> tuple[int | None, str | None, list[str], str, list[str]]:
-    seg = LEADING_NOISE.sub("", segment).rstrip(" <[(")
+def _describe(segment: str) -> tuple[int | None, str | None, list[_Quote], str, list[str]]:
+    noise = LEADING_NOISE.match(segment)
+    start = noise.end() if noise else 0
+    seg = segment[start:].rstrip(" <[(")
     year_m = YEAR_RE.search(seg)
     title_m = TITLE_RE.search(seg)
     title = title_m.group(1).strip().rstrip(".") if title_m else None
@@ -476,15 +536,16 @@ def _describe(segment: str) -> tuple[int | None, str | None, list[str], str, lis
         title = None
     elif title and (m := TITLE_THEN_JOURNAL.match(title)):
         title = m.group(1)
-    quotes = _quotes_before(seg, 0, len(seg))
-    if title and any(title == q or q in title for q in quotes):
+    quotes = _quotes_before(segment, start, start + len(seg))
+    if title and any(q.text in title for q in quotes):
         title = None
     authors = _extract_stated_authors(seg, year_m)
     return (int(year_m.group(1)) if year_m else None), title or None, quotes, seg.strip(), authors
 
 
 def extract_references(text: str) -> list[Reference]:
-    blocks = _build_blocks(text)
+    lines = _body_lines(text)
+    blocks = _build_blocks(lines)
     refs: list[Reference] = []
     block_first_ref: dict[int, Reference] = {}
     blocks_with_ids: set[int] = set()
@@ -520,6 +581,8 @@ def extract_references(text: str) -> list[Reference]:
         prev_end = 0
         for idx, (start, end, kind, ident) in enumerate(hits):
             year, title, quotes, ctx, authors = _describe(line[prev_end:start])
+            quote_offset = prev_end
+            quotes = [q for q in quotes if not _has_own_marker(line[quote_offset + q.end:start])]
             next_start = hits[idx + 1][0] if idx + 1 < len(hits) else len(line)
             right = _first_clause(line[end:next_start], has_next_hit=(idx + 1 < len(hits)))
             consumed_right = 0
@@ -529,9 +592,11 @@ def extract_references(text: str) -> list[Reference]:
                     consumed_right = len(right)
                 if not quotes and (rq := _quotes_in_clause(right)):
                     quotes = rq
+                    quote_offset = end
                     consumed_right = len(right)
             lineno = blk.char_lines[start] if start < len(blk.char_lines) else blk.start_line
-            ref = Reference(kind, ident, lineno, year, title, quotes, ctx, authors=authors)
+            ref = Reference(kind, ident, lineno, year, title, context=ctx, authors=authors)
+            blk.link_quotes(ref, quotes, quote_offset)
             refs.append(ref)
             block_first_ref.setdefault(b_idx, ref)
             prev_end = end + consumed_right
@@ -542,7 +607,12 @@ def extract_references(text: str) -> list[Reference]:
         labelled = blk.label is not None and bool(_BRACKET_DEF_RE.match(blk.text))
         if not (blk.in_ref_section or labelled):
             continue
-        entry = LIST_MARK.sub("", blk.text, count=1).replace("*", "").strip()
+        mark = LIST_MARK.match(blk.text)
+        offset = mark.end() if mark else 0
+        raw = blk.text[offset:]
+        entry = raw.replace("*", "")
+        offset_in_entry = len(entry) - len(entry.lstrip())
+        entry = entry.strip()
         year_m = ANY_YEAR.search(entry)
         if len(entry) < 20 or not year_m:
             continue
@@ -560,17 +630,29 @@ def extract_references(text: str) -> list[Reference]:
             blk.start_line,
             year,
             title,
-            quotes,
-            ctx,
+            context=ctx,
             book=_looks_like_book(entry, title),
             authors=authors,
         )
+        if quotes and "*" in raw:
+            # _describe saw a stripped entry with Markdown emphasis removed.
+            positions = [i for i, char in enumerate(raw) if char != "*"]
+            quotes = [
+                _Quote(q.text, positions[q.start + offset_in_entry], positions[q.end - 1 + offset_in_entry] + 1)
+                for q in quotes
+            ]
+        else:
+            offset += offset_in_entry
+        blk.link_quotes(ref, quotes, offset)
         refs.append(ref)
         block_first_ref.setdefault(b_idx, ref)
 
-    _attach_numbered_citations(blocks, block_first_ref, refs, _has_ref_heading(text))
+    _attach_numbered_citations(blocks, block_first_ref, refs, _has_ref_heading(lines))
     refs.sort(key=lambda r: r.line)
     _attach_author_year_quotes(blocks, blocks_with_ids, refs)
+    for ref in refs:
+        for spans in ref.quote_spans.values():
+            spans.sort(key=lambda span: span.line)
     return refs
 
 
@@ -584,12 +666,12 @@ def _looks_like_book(entry: str, title: str | None) -> bool:
     return not re.search(r"\d", rest)
 
 
-def _text_title(entry: str, quotes: list[str]) -> tuple[str | None, list[str]]:
+def _text_title(entry: str, quotes: list[_Quote]) -> tuple[str | None, list[_Quote]]:
     if m := GBT_TITLE.search(entry):
         return m.group(1).strip(), quotes
     if m := MLA_TITLE.search(entry):
         title = m.group(1).strip()
-        return title, [q for q in quotes if q.rstrip(".,") != title]
+        return title, [q for q in quotes if q.text.rstrip(".,") != title]
     if m := HARVARD_TITLE.search(entry):
         return m.group(1).strip(), quotes
     parts = re.split(r"\.\s+", entry)
@@ -612,9 +694,9 @@ def _labels(raw: str) -> list[str]:
     return out
 
 
-def _has_ref_heading(text: str) -> bool:
+def _has_ref_heading(lines: list[str]) -> bool:
     fenced = False
-    for raw_line in text.splitlines():
+    for raw_line in lines:
         if FENCE_RE.match(raw_line):
             fenced = not fenced
             continue
@@ -689,8 +771,7 @@ def _attach_numbered_citations(
 
     used_lines_by_label: dict[str, set[int]] = {}
     link_used_labels: set[str] = set()
-    dangling_lines: dict[str, set[int]] = {}
-    dangling_quotes: dict[str, list[str]] = {}
+    dangling: dict[str, Reference] = {}
     saw_numeric_body_marker = False
     has_numeric_defs = any(not k.startswith("^") for k in defined_labels)
 
@@ -700,6 +781,7 @@ def _attach_numbered_citations(
         quote_spans = [(qm.start(), qm.end()) for rx in QUOTE_RES for qm in rx.finditer(blk.text)]
         prev = 0
         prev_mark_end = -1
+        quotes: list[_Quote] = []
         for m in MARK_RE.finditer(blk.text):
             if _inside_link(blk.text, m.start()):
                 continue
@@ -712,15 +794,16 @@ def _attach_numbered_citations(
                 for lbl in ref_labels:
                     ref = by_label.get(lbl)
                     if ref and ref.kind in ("xerj", "corpus") and link_quotes:
-                        ref.quotes += [q for q in link_quotes if q not in ref.quotes]
+                        blk.link_quotes(ref, link_quotes, marker_line=blk.char_lines[m.start()])
                 prev = m.end()
                 continue
-            prev_mark_end = m.end()
             raw = m.group(1)
             labels = _labels(raw)
             lineno = blk.char_lines[m.start()] if m.start() < len(blk.char_lines) else blk.start_line
             inside_quote = any(qs < m.start() and m.end() < qe for qs, qe in quote_spans)
-            quotes = [] if inside_quote else _quotes_before(blk.text, prev, m.start())
+            if m.start() != prev_mark_end:  # adjacent [1][2] share the preceding quotes
+                quotes = [] if inside_quote else _quotes_before(blk.text, prev, m.start())
+            prev_mark_end = m.end()
             if not inside_quote:
                 prev = m.end()
             if _looks_like_interval(blk.text, m.start(), m.end(), raw, defined_labels):
@@ -732,14 +815,17 @@ def _attach_numbered_citations(
                     used_lines_by_label.setdefault(lbl, set()).add(lineno)
                     ref = by_label.get(lbl)
                     if ref and quotes:
-                        ref.quotes += [q for q in quotes if q not in ref.quotes]
+                        blk.link_quotes(ref, quotes, marker_line=lineno)
                 else:
                     if inside_quote and not lbl.startswith("^"):
                         continue
                     if lbl.startswith("^") or saw_ref_heading or has_numeric_defs:
-                        dangling_lines.setdefault(lbl, set()).add(lineno)
-                        dq = dangling_quotes.setdefault(lbl, [])
-                        dq += [q for q in quotes if q not in dq]
+                        if lbl not in dangling:
+                            dangling[lbl] = Reference("marker", lbl, lineno, label=lbl)
+                        marker = dangling[lbl]
+                        if not marker.used_lines or marker.used_lines[-1] != lineno:
+                            marker.used_lines.append(lineno)
+                        blk.link_quotes(marker, quotes, marker_line=lineno)
 
     for lbl, def_b_idx in defined_labels.items():
         lines = sorted(used_lines_by_label.get(lbl, ()))
@@ -762,18 +848,7 @@ def _attach_numbered_citations(
                 )
             )
 
-    for lbl, lines in dangling_lines.items():
-        sorted_lines = sorted(lines)
-        refs.append(
-            Reference(
-                "marker",
-                lbl,
-                sorted_lines[0],
-                quotes=dangling_quotes.get(lbl, []),
-                label=lbl,
-                used_lines=sorted_lines,
-            )
-        )
+    refs.extend(dangling.values())
 
 
 def _extract_first_surname(context: str) -> str | None:
@@ -820,13 +895,11 @@ def _attach_author_year_quotes(
                 quotes = _quotes_before(line, prev, pm.start())
                 prev = pm.end()
                 for target in matched_refs:
-                    target.quotes += [q for q in quotes if q not in target.quotes]
+                    blk.link_quotes(target, quotes, marker_line=blk.char_lines[pm.start()])
 
         for nm in _NARRATIVE_CITE.finditer(line):
             target = by_key.get((nm.group(1).lower(), int(nm.group(2))))
             if target is None:
                 continue
             clause = _first_clause(line[nm.end() :], has_next_hit=False)
-            for q in _quotes_in_clause(clause):
-                if q not in target.quotes:
-                    target.quotes.append(q)
+            blk.link_quotes(target, _quotes_in_clause(clause), nm.end(), blk.char_lines[nm.start()])

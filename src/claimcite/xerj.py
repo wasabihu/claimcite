@@ -23,6 +23,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 from . import __version__
 from .models import XerjResult
+from .text import literal_excerpt
 
 USER_AGENT = f"claimcite/{__version__} (+https://github.com/wasabihu/claimcite)"
 DEFAULT_TEXT_FIELDS: tuple[str, ...] = ("text", "body", "content", "code")
@@ -559,18 +560,22 @@ def _norm_cjk_ws(s: str) -> str:
     return _CJK_SPACE.sub("", _norm_ws(s))
 
 
-def _quote_in_text(quote_text: str, candidate: str, *, strict_whitespace: bool) -> bool:
-    if not quote_text:
-        return False
-    if strict_whitespace:
-        return quote_text in candidate
-    q_ws = _norm_ws(quote_text)
-    if not q_ws:
-        return False
-    if q_ws in _norm_ws(candidate):
-        return True
-    q_cjk = _norm_cjk_ws(quote_text)
-    return bool(q_cjk) and q_cjk in _norm_cjk_ws(candidate)
+def _local_excerpt(
+    quote: str, candidate: str, *, strict_whitespace: bool, before: str = "", after: str = ""
+) -> str | None:
+    """Match literal source text, allowing only the configured whitespace differences."""
+    # An explicit anchor can select a threshold in "CV < 10%" or the upper
+    # endpoint in "98–99%". A unary minus, by contrast, belongs to the value.
+    if re.search(r"(?:[<>≤≥≠≪≫≈]|\d%?\s*[-–—])\s*$", before):
+        before = ""
+
+    hit = literal_excerpt(quote, candidate, before, after)
+    if hit is not None or strict_whitespace:
+        return hit
+    hit = literal_excerpt(_norm_ws(quote), _norm_ws(candidate), before, after)
+    if hit is None and (_CJK_SPACE.search(quote) or _CJK_SPACE.search(candidate)):
+        hit = literal_excerpt(_norm_cjk_ws(quote), _norm_cjk_ws(candidate), before, after)
+    return hit
 
 
 def _snap_utf8_end(raw: bytes, pos: int) -> int:
@@ -709,10 +714,24 @@ def verify_xerj_span(
             detail=f"unsupported offset mode: {offset_mode!r}",
         )
 
+    def context(lo: int, hi: int) -> tuple[str, str]:
+        if raw is None:
+            return full_text[max(0, lo - 16) : lo], full_text[hi : hi + 16]
+        # Range boundaries have already been validated. Only the outer edge
+        # of this small lookaround may straddle a multi-byte character.
+        return (
+            raw[max(0, lo - 64) : lo].decode("utf-8", errors="ignore"),
+            raw[hi : hi + 64].decode("utf-8", errors="ignore"),
+        )
+
+    before, after = context(start, end) if end is not None else ("", "")
     quote_results: list[tuple[str, bool | None]] = []
+    excerpts = {}
     for q in quotes:
-        matched = _quote_in_text(q, span_text, strict_whitespace=strict_whitespace)
-        if not matched and end is None:
+        excerpt = _local_excerpt(
+            q, span_text, strict_whitespace=strict_whitespace, before=before, after=after
+        )
+        if excerpt is None and end is None:
             # Allow cross-line forward window for wrapped paragraphs on single-point anchors.
             if offset_mode == "b":
                 assert raw is not None
@@ -720,9 +739,15 @@ def verify_xerj_span(
                 win_end = _snap_utf8_end(raw, start + len(q_bytes) + _CROSS_LINE_PADDING)
                 window_text = raw[start:win_end].decode("utf-8", errors="strict")
             else:
-                window_text = full_text[start : min(len(full_text), start + len(q) + _CROSS_LINE_PADDING)]
-            matched = _quote_in_text(q, window_text, strict_whitespace=strict_whitespace)
-        quote_results.append((q, matched))
+                win_end = min(len(full_text), start + len(q) + _CROSS_LINE_PADDING)
+                window_text = full_text[start:win_end]
+            left, right = context(start, win_end)
+            excerpt = _local_excerpt(
+                q, window_text, strict_whitespace=strict_whitespace, before=left, after=right
+            )
+        quote_results.append((q, excerpt is not None))
+        if excerpt is not None:
+            excerpts[q] = excerpt
 
     if any(ok is False for _, ok in quote_results):
         return XerjResult(
@@ -736,6 +761,7 @@ def verify_xerj_span(
             matched_excerpt=_trim_excerpt(span_text),
             detail="quoted text does not match XERJ span",
             quotes=quote_results,
+            excerpts=excerpts,
         )
 
     return XerjResult(
@@ -748,4 +774,5 @@ def verify_xerj_span(
         end=end,
         matched_excerpt=_trim_excerpt(span_text),
         quotes=quote_results,
+        excerpts=excerpts,
     )

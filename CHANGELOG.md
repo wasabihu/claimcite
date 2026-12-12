@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.10.0 (2026-12-12)
+
+- Track each quoted passage separately, including repeated uses of the same reference. Markdown, Agent, SARIF and GitHub annotations locate quote problems in the body. Source problems retain the reference line. Incremental checks include wrapped quotes touched by an edit.
+- Report source and quote coverage separately in Markdown, JSON, Agent, MCP and audit bundles. Empty denominators yield `null` in JSON. The browser playground reports coverage for the sources and same-line quotes it detects.
+- Flag the limits of number-only quote matches in Markdown, JSON, Agent and the browser playground. These reminders leave verdicts, coverage and exit codes unchanged.
+- Retry an arXiv batch once after a direct read timeout through the existing rate limiter. A repeated timeout leaves the batch unchecked.
+- Check short numeric quotations in straight quotes and skip closed Markdown YAML headers. Recognize grouped thousands, preserve unit division and distinguish milli from mega in common units after a number.
+- Reject partial numeric matches in local XERJ and corpus spans. Capture each matching excerpt before truncating the document preview.
+- Preserve decimal points, numeric signs, percentages and inequalities in quoted numbers. Match complete numeric tokens, including at quote boundaries. Python and the browser checker still tolerate typographic differences such as `<=` and `≤`.
+- Match fragments separated by ellipses in source order without reusing text.
+
+**JSON migration**
+
+Read `quote_checks[].found` for the overall match, including the title and open-access full text. Each occurrence includes its source, a short excerpt when available, any skip reason and a `number_only` advisory for a matched numeric quotation. The legacy `quotes[].found_in_abstract` field now describes only the abstract and is `null` when unavailable. The four summary keys and CLI exit policy are unchanged.
+
 ## 0.9.0 (2026-11-30)
 
 - **Offline `corpus://` `MANIFEST.tsv` SHA-256 verification**: verify host-free local corpus citations (`corpus://<pack>/<rel_path_or_id>[#b=... | #c=... | #L...][&sha256=...]`) compatible with VeriCorpus packs using on-demand 64 KiB streaming SHA-256 checks, UTF-8 byte/char/line span matching, `O_NOFOLLOW | O_NONBLOCK` + `S_ISREG` confinement, and zero SQLite cache writes. Corpus roots come strictly from CLI `--corpus-root` or process env `CLAIMCITE_CORPUS_ROOT` (never MCP tool arguments).

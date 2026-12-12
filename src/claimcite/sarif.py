@@ -8,7 +8,7 @@ from typing import Any
 
 from . import __version__
 from .models import Finding
-from .report import LABELS, _problems, finding_codes
+from .report import diagnostic_message, diagnostics
 
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 SARIF_VERSION = "2.1.0"
@@ -59,11 +59,11 @@ _CODE_TO_RULE: dict[str, str] = {
 }
 
 
-def _primary_rule_id(finding: Finding) -> str:
-    for code in finding_codes(finding):
+def _primary_rule_id(codes: list[str], status: str) -> str:
+    for code in codes:
         if code in _CODE_TO_RULE:
             return _CODE_TO_RULE[code]
-    return "CC001" if finding.status == "error" else "CC101"
+    return "CC001" if status == "error" else "CC101"
 
 
 def _artifact_uri(path_str: str, base_dir: Path | None) -> str:
@@ -89,39 +89,39 @@ def to_sarif(
 
     Only ``error`` and ``warning`` findings are emitted so Code Scanning stays noise-free.
     """
-    L = LABELS[lang]
     sarif_results: list[dict[str, Any]] = []
     used_rules: set[str] = set()
 
     for path_str, findings in results.items():
         uri = _artifact_uri(path_str, base_dir)
         for f in findings:
-            if f.status not in ("error", "warning"):
-                continue
-            rule_id = _primary_rule_id(f)
-            used_rules.add(rule_id)
-            probs = _problems(f, L, lang)
-            msg = "; ".join(probs) if probs else f"{f.ref.kind}:{f.ref.id}"
-            sarif_results.append(
-                {
-                    "ruleId": rule_id,
-                    "level": "error" if f.status == "error" else "warning",
-                    "message": {"text": msg},
-                    "locations": [
-                        {
-                            "physicalLocation": {
-                                "artifactLocation": {"uri": uri},
-                                "region": {"startLine": max(1, int(f.ref.line))},
+            for line, level, codes, quote in diagnostics(f):
+                if level not in ("error", "warning"):
+                    continue
+                rule_id = _primary_rule_id(codes, level)
+                used_rules.add(rule_id)
+                msg = diagnostic_message(f, quote, lang)
+                sarif_results.append(
+                    {
+                        "ruleId": rule_id,
+                        "level": level,
+                        "message": {"text": msg},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": uri},
+                                    "region": {"startLine": max(1, line)},
+                                }
                             }
-                        }
-                    ],
-                    "properties": {
-                        "citationKind": f.ref.kind,
-                        "citationId": f.ref.id,
-                        "codes": finding_codes(f),
-                    },
-                }
-            )
+                        ],
+                        "properties": {
+                            "citationKind": f.ref.kind,
+                            "citationId": f.ref.id,
+                            "codes": codes,
+                            "referenceLine": f.ref.line,
+                        },
+                    }
+                )
 
     rules = [
         {

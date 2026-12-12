@@ -57,6 +57,30 @@ def _make_corpus_pack(root: Path, pack_name: str, files: dict[str, tuple[str, st
     return pack_dir
 
 
+@pytest.mark.parametrize("suffix", ["", "#L1", "#c=0-5", "#b=0-5"])
+def test_corpus_rejects_partial_percentage(tmp_path, suffix):
+    _make_corpus_pack(tmp_path, "tables", {"entry.md": ("62.9% versus", "entry")})
+    (f,) = check_text(
+        f'Value "2.9%" (corpus://tables/entry{suffix}).', corpus_config=CorpusConfig(roots=(tmp_path,))
+    )
+    assert f.status == "error"
+    assert f.corpus.state == "quote_mismatch"
+    assert f.quote_checks[0].excerpt is None
+
+
+@pytest.mark.parametrize("suffix", ["", "#L1", "#c=0-1200"])
+def test_corpus_keeps_each_quoted_excerpt_beyond_the_preview(tmp_path, suffix):
+    text = "A first quote " + "x" * 1050 + " 62.9% versus control " + "y" * 200
+    _make_corpus_pack(tmp_path, "tables", {"entry.md": (text, "entry")})
+    (f,) = check_text(
+        f'"A first quote" and "62.9% versus control" (corpus://tables/entry{suffix}).',
+        corpus_config=CorpusConfig(roots=(tmp_path,)),
+    )
+    assert f.status == "ok"
+    assert [q.excerpt for q in f.quote_checks] == ["A first quote", "62.9% versus control"]
+    assert len(f.corpus.matched_excerpt) <= 500
+
+
 def test_corpus_manifest_sha256_byte_char_line_spans_and_tamper_detection(tmp_path):
     statute_text = "第一条 为了规范会计行为，保证会计资料真实、完整，制定本法。\n第二条 国家机关、社会团体、公司、企业必须依照本法办理会计事务。\n"
     trial_text = "Trial NCT00425672\nPrimary outcome: overall survival improved by 14.2% ($42.8M budget).\n"

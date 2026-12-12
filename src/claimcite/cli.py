@@ -310,16 +310,11 @@ def main(argv: list[str] | None = None) -> int:
         verifiers=verifiers,
     )
     failed = any(f.status in FAIL_ON[args.fail_on] for findings in results.values() for f in findings)
-    if args.format in ("json", "sarif", "agent", "github"):
-        out = format_documents_report(
-            results, fmt=args.format, lang=args.lang, several=several, base_dir=base_dir
-        )
-        if out:
-            print(out)
-    else:
-        for path, findings in results.items():
-            single = {path: findings}
-            print(format_documents_report(single, fmt="md", lang=args.lang, several=several))
+    out = format_documents_report(
+        results, fmt=args.format, lang=args.lang, several=several, base_dir=base_dir
+    )
+    if out:
+        print(out)
     if args.github_annotations:
         ann = format_documents_report(results, fmt="github", lang=args.lang, several=several, base_dir=base_dir)
         if ann:
