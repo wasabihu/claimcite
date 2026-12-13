@@ -1,4 +1,4 @@
-"""Cases found by checking the HowToLiveBetter book (2026-11-05): all were false alarms."""
+"""Regression cases from the HowToLiveBetter book and published papers."""
 
 import json
 
@@ -32,6 +32,114 @@ def test_journal_and_pages_are_not_a_title():
     text = "Dargie E 等 (2015). Journal of Sex & Marital Therapy, 41(2), 181-202. <https://doi.org/10.1080/0092623X.2013.864367>"
     (ref,) = extract_references(text)
     assert ref.title is None
+
+
+# PubMed titles recorded for references in PMC10287562, PMC10870815 and PMC11098530.
+@pytest.mark.parametrize(
+    ("pmid", "year", "title"),
+    [
+        (
+            "1202204",
+            1975,
+            (
+                '"Mini-mental state". A practical method for grading the cognitive state of patients '
+                "for the clinician."
+            ),
+        ),
+        (
+            "12093424",
+            2002,
+            "Depression as a predictor for coronary heart disease. a review and meta-analysis.",
+        ),
+        (
+            "21195583",
+            2011,
+            "GRADE guidelines: 1. Introduction-GRADE evidence profiles and summary of findings tables.",
+        ),
+        (
+            "29432858",
+            2018,
+            (
+                "GRADE guidelines: 18. How ROBINS-I and other tools to assess risk of bias in nonrandomized "
+                "studies should be used to rate the certainty of a body of evidence."
+            ),
+        ),
+    ],
+)
+def test_registry_confirms_a_title_with_an_internal_period(pmid, year, title):
+    class Registry:
+        def pmid(self, ident):
+            assert ident == pmid
+            return Record(source="pubmed", pmid=pmid, title=title, year=year)
+
+    written = title.rstrip(".").replace('"Mini-mental state"', "“Mini-mental state”")
+    doc = f"See [1].\n\n## References\n[1] Author et al. ({year}). {written}. PMID: {pmid}"
+    (ref,) = extract_references(doc)
+    before = ref.title
+    finding = check_reference(ref, Registry())
+    assert finding.status == "ok" and finding.title_match == "match"
+    assert finding.ref.title == written
+    assert finding.ref.used_lines == [1] and finding.ref.line == 4
+    assert ref.title == before
+
+
+@pytest.mark.parametrize(
+    ("registered", "written", "retracted", "expected_status"),
+    [
+        (
+            "Deep Learning. A Systematic Review of Clinical Trials",
+            "Deep learning. A systematic review of clinical trials",
+            False,
+            "ok",
+        ),
+        (
+            "Parkinson's Disease. A Clinical Review of Outcomes",
+            "Parkinson’s Disease. A Clinical Review of Outcomes",
+            False,
+            "ok",
+        ),
+        (
+            "RETRACTED: Deep Learning. A Systematic Review of Clinical Trials",
+            "Deep learning. A systematic review of clinical trials",
+            True,
+            "error",
+        ),
+    ],
+)
+def test_internal_period_title_tolerates_sentence_case_apostrophes_and_retracted_prefix(
+    registered, written, retracted, expected_status
+):
+    class Registry:
+        def doi(self, ident):
+            return Record(source="crossref", doi=ident, title=registered, year=2022, retracted=retracted)
+
+    (ref,) = extract_references(f"Smith, J. (2022). {written}. Journal of AI. doi:10.1234/x")
+    finding = check_reference(ref, Registry())
+    assert finding.title_match == "match"
+    assert finding.status == expected_status
+    assert finding.ref.title == written
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "",
+        "Wrong subtitle.",
+        "Wrong subtitle. GRADE guidelines: 1. Introduction-GRADE evidence profiles and summary of findings tables.",
+        "Introduction-GRADE evidence profiles and summary of findings tablesXYZ.",
+    ],
+)
+def test_title_prefix_or_later_mention_does_not_confirm_a_title(tail):
+    title = "GRADE guidelines: 1. Introduction-GRADE evidence profiles and summary of findings tables."
+
+    class Registry:
+        def pmid(self, ident):
+            assert ident == "21195583"
+            return Record(source="pubmed", pmid=ident, title=title)
+
+    (ref,) = extract_references(f"Guyatt (2011). GRADE guidelines: 1. {tail} PMID: 21195583")
+    finding = check_reference(ref, Registry())
+    assert finding.title_match == "mismatch" and finding.status == "error"
 
 
 def test_any_publication_year_counts():

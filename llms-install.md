@@ -47,5 +47,5 @@ When `CLAIMCITE_ALLOWED_ROOT` is set, `check_files` enforces fail-closed canonic
 
 ## Tools Exposed (`readOnlyHint: true`, `destructiveHint: false`)
 
-- `check_citations`: Verify every DOI, PMID, arXiv ID, `xerj://` span, web link, or title reference in a Markdown or plain-text string.
-- `check_files`: Verify citations across one or more local `.md`, `.markdown`, or `.txt` files or directories (`format: "md" | "json"`, `lang: "en" | "zh"`).
+- `check_citations`: Verify every DOI, PMID, arXiv ID, `xerj://` or `corpus://` span, web link, BibTeX entry, or title reference in a Markdown, BibTeX, or plain-text string.
+- `check_files`: Verify citations across one or more local `.md`, `.markdown`, `.txt`, `.bib`, or `.tex` files or directories (`format: "md" | "json" | "agent"`, `lang: "en" | "zh"`).

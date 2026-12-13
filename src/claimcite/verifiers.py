@@ -16,7 +16,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .models import Finding, Reference
+from .extract import _body_lines, _is_quotation
+from .models import Finding, QuoteSpan, Reference
 
 ENTRY_POINT_GROUP = "claimcite.verifiers"
 RESERVED_SCHEMES = frozenset(
@@ -26,7 +27,7 @@ _PLUGIN_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]{1,31}$")
 _FENCE_RE = re.compile(r"^\s*(```|~~~)")
 _INLINE_CODE_RE = re.compile(r"`[^`]*`")
-_QUOTE_RES = (re.compile(r"「(.+?)」"), re.compile(r"“(.+?)”"), re.compile(r"\"([^\"]{4,}?)\""))
+_QUOTE_RES = (re.compile(r"「(.+?)」"), re.compile(r"“(.+?)”"), re.compile(r'"([^"]*)"'))
 
 
 class VerifierPluginError(ValueError):
@@ -206,7 +207,7 @@ def extract_plugin_references(text: str, schemes: Sequence[str]) -> list[Referen
 
     refs: list[Reference] = []
     fenced = False
-    for lineno, raw_line in enumerate(text.splitlines(), start=1):
+    for lineno, raw_line in enumerate(_body_lines(text), start=1):
         if _FENCE_RE.match(raw_line):
             fenced = not fenced
             continue
@@ -221,11 +222,28 @@ def extract_plugin_references(text: str, schemes: Sequence[str]) -> list[Referen
                 continue
             seg = line[prev_end : m.start()]
             quotes: list[str] = []
-            for qre in _QUOTE_RES:
-                for qm in qre.finditer(seg):
-                    q = re.sub(r"\s+", " ", qm.group(1)).strip()
-                    if q and q not in quotes:
-                        quotes.append(q)
-            refs.append(Reference(kind=scheme, id=ident, line=lineno, quotes=quotes, context=seg.strip()))
+            quote_spans: dict[str, list[QuoteSpan]] = {}
+            hits = sorted(
+                (qm.start(), re.sub(r"\s+", " ", qm.group(1)).strip())
+                for qre in _QUOTE_RES
+                for qm in qre.finditer(seg)
+                if _is_quotation(qm)
+            )
+            for _, q in hits:
+                if not q:
+                    continue
+                if q not in quote_spans:
+                    quotes.append(q)
+                quote_spans.setdefault(q, []).append(QuoteSpan(lineno, lineno))
+            refs.append(
+                Reference(
+                    kind=scheme,
+                    id=ident,
+                    line=lineno,
+                    quotes=quotes,
+                    context=seg.strip(),
+                    quote_spans=quote_spans,
+                )
+            )
             prev_end = m.end()
     return refs

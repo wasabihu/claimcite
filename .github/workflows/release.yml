@@ -23,6 +23,11 @@ jobs:
           srv = json.load(open("server.json", encoding="utf-8"))
           assert f"v{srv['version']}" == tag, f"server.json {srv['version']} != {tag}"
           assert f"v{srv['packages'][0]['version']}" == tag, f"server.json pkg != {tag}"
+          for manifest in ("gemini-extension.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+              m = json.load(open(manifest, encoding="utf-8"))
+              assert f"v{m['version']}" == tag, f"{manifest} {m['version']} != {tag}"
+          mp = json.load(open(".claude-plugin/marketplace.json", encoding="utf-8"))
+          assert f"v{mp['plugins'][0]['version']}" == tag, f"marketplace.json != {tag}"
           print("Version match verified:", tag)
           PY
       - run: uv build

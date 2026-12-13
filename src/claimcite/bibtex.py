@@ -528,13 +528,16 @@ def _entry_to_reference(entry: BibEntry) -> Reference | None:
     # 5. Unlinked BibTeX entry -> search by title
     if not title and not authors:
         return None
+    venue = clean_latex_text(f.get("journal") or f.get("booktitle") or f.get("publisher") or "")
+    search_parts = [", ".join(authors), f"({year})" if year else "", title or "", venue]
+    search_ctx = ". ".join(p for p in search_parts if p) or ctx
     return Reference(
         kind="text",
         id=title or entry.key,
         line=entry.line,
         year=year,
         title=title,
-        context=ctx,
+        context=search_ctx,
         book=is_book,
         label=entry.key,
         authors=authors,
@@ -573,18 +576,22 @@ def parse_tex_citations(text: str) -> TexCitations:
     result = TexCitations()
     verbatim_env: str | None = None
     in_thebib = False
+    cleaned_lines: list[str] = []
 
     for lineno, raw_line in enumerate(text.splitlines(), start=1):
         if verbatim_env is not None:
+            cleaned_lines.append("")
             if f"\\end{{{verbatim_env}}}" in raw_line or f"\\end{{{verbatim_env}*}}" in raw_line:
                 verbatim_env = None
             continue
         line = _strip_tex_comment(raw_line)
         if vm := _TEX_VERBATIM_BEGIN.search(line):
+            cleaned_lines.append("")
             env = vm.group(1)
             if f"\\end{{{env}}}" not in line[vm.end() :] and f"\\end{{{env}*}}" not in line[vm.end() :]:
                 verbatim_env = env
             continue
+        cleaned_lines.append(line)
         if "\\begin{thebibliography}" in line:
             in_thebib = True
             result.has_thebibliography = True
@@ -611,9 +618,10 @@ def parse_tex_citations(text: str) -> TexCitations:
                         result.bib_specs.append(spec)
 
     # Extract inline \bibitem entries inside \begin{thebibliography}...\end{thebibliography}
-    for tb in _TEX_THEBIB_RE.finditer(text):
+    cleaned_text = "\n".join(cleaned_lines)
+    for tb in _TEX_THEBIB_RE.finditer(cleaned_text):
         body = tb.group(1)
-        body_start_line = text.count("\n", 0, tb.start(1)) + 1
+        body_start_line = cleaned_text.count("\n", 0, tb.start(1)) + 1
         matches = list(_TEX_BIBITEM_RE.finditer(body))
         for idx, bm in enumerate(matches):
             key = bm.group(1).strip()

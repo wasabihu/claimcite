@@ -33,7 +33,7 @@ EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 EPMC_API = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 CROSSREF_SEARCH = "https://api.crossref.org/works?rows=5&select=DOI,title,issued,published-print,published-online&query.bibliographic="
 OPENALEX_API = "https://api.openalex.org/works"
-OPENALEX_SELECT = "id,doi,ids,title,publication_year,is_retracted,abstract_inverted_index"
+OPENALEX_SELECT = "id,doi,ids,title,publication_year,is_retracted,abstract_inverted_index,authorships"
 ARXIV_API = "https://export.arxiv.org/api/query?id_list="
 _ATOM_NS = "{http://www.w3.org/2005/Atom}"
 _ARXIV_NS = "{http://arxiv.org/schemas/atom}"
@@ -440,7 +440,7 @@ class Lookup:
         self.workers = workers
         self.xerj_config: XerjConfig = xerj_config if xerj_config is not None else xerj_config_from_env()
         self._cache: dict[tuple[str, str], Record | LookupFailed | None] = {}
-        self._found: dict[str, tuple[str, Record] | LookupFailed | None] = {}
+        self._found: dict[tuple[object, ...], tuple[str, Record] | LookupFailed | None] = {}
         self._web_lock = threading.Lock()
         self._web_cache: dict[str, str | BaseException] = {}
         self._web_inflight: dict[str, threading.Event] = {}
@@ -671,7 +671,17 @@ class Lookup:
         arxiv_todo = list(
             dict.fromkeys([*arxivs, *(a for a in arxiv_dois.values() if ("arxiv", a) not in self._cache)])
         )
-        for a, r in self._arxiv_many(arxiv_todo).items():
+        # After the handle check these registry paths are independent. Keep the
+        # exact PubMed batches and fallback order, including DOI retraction checks.
+        if self.workers > 1 and arxiv_todo and (regular_live or pmids):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                arxiv = pool.submit(self._arxiv_many, arxiv_todo)
+                self._prefetch_papers(regular_live, pmids)
+                arxiv_results = arxiv.result()
+        else:
+            arxiv_results = self._arxiv_many(arxiv_todo)
+            self._prefetch_papers(regular_live, pmids)
+        for a, r in arxiv_results.items():
             self._cache[("arxiv", a)] = r
         for d, aid in arxiv_dois.items():
             rec = self._cache[("arxiv", aid)]
@@ -682,6 +692,7 @@ class Lookup:
             else:
                 self._cache[("doi", d)] = replace(rec, doi=rec.doi or d)
 
+    def _prefetch_papers(self, regular_live: list[str], pmids: list[str]) -> None:
         # 2. PubMed, in batches: DOIs -> PMIDs, then efetch per chunk with isolated failure handling.
         records: dict[str, Record] = {}
         pmid_errors: dict[str, LookupFailed] = {}
@@ -767,12 +778,13 @@ class Lookup:
         failed and nothing was found, so a network error is never reported as "does not exist".
         Searches run one at a time: Crossref allows one concurrent search per client.
         """
-        if ref.context not in self._found:
+        key = (ref.context, ref.title or "", ref.year, tuple(ref.authors), ref.book)
+        if key not in self._found:
             try:
-                self._found[ref.context] = self._find(ref)
+                self._found[key] = self._find(ref)
             except LookupFailed as e:
-                self._found[ref.context] = e
-        value = self._found[ref.context]
+                self._found[key] = e
+        value = self._found[key]
         if isinstance(value, LookupFailed):
             raise value
         return value
@@ -792,7 +804,11 @@ class Lookup:
         return None
 
     def _search_crossref(self, ref: Reference) -> list[Record]:
-        query = quote(ref.context[:300], safe="")
+        raw_query = ref.context
+        if raw_query.startswith("@") and ref.title:
+            parts = [", ".join(ref.authors), str(ref.year or ""), ref.title]
+            raw_query = ". ".join(p for p in parts if p)
+        query = quote(raw_query[:300], safe="")
         return parse_crossref_search(self.http(CROSSREF_SEARCH + query))
 
     def _search_pubmed(self, ref: Reference) -> list[Record]:

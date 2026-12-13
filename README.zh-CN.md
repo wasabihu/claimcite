@@ -102,13 +102,19 @@ CLI 与 MCP 的 JSON 保留原先的 `summary`，另提供 `coverage.sources` �
 
 **引用数字时，尽量把对象和单位放进引号。** 同一篇论文里，`107` 可能是某个分组的人数。只引用 `"107"` 并找到匹配时，报告会提示核对上下文。改用 `"107 participants"` 等含义更完整的原文，可以缩小匹配范围。此提示保留原判定、覆盖率和退出码。JSON 在对应的 `quote_checks[].advisory` 中标记 `number_only`，Agent 有提示时另列 `quote_advisories`。
 
+**遇到省略引文，请核对完整原句。** 核查论文和网页时，`treated` 不再命中 `untreated` 的后半部分。比对时也保留 `3:1` 中的比例符号和 `47+` 的尾部符号。找不到简短英文引文时，报告保留警告，并提醒核对引号是否用于标注术语。
+
+如果英文引文从否定词之后开始，或省略号跳过了否定词，`quote_checks[].advisory` 可能返回 `negation_context`。例如，原文 “they were not eligible” 引作 “they were … eligible”，文字片段都出现了，含义却可能反转。提示不改变命中结果、覆盖率或退出码。此规则只检查首次匹配及有限的英文否定词，无法判断出处是否支持文章主张。本地 XERJ 和语料片段继续按各自的原文匹配规则核查。
+
 网页体验版只关联同一行标识符之前的引文，单次最多处理 15 条来源，超限条目仍计入覆盖率分母。跨行编号引用和开放获取全文请用 CLI 或 MCP。
 
 ### 查询缓存
 
 CLI 和 MCP 查询 arXiv 时，若读取响应直接超时，会按原限速重试该批一次。再次超时的条目标为未核查，保留失败原因。
 
-查询成功的记录会在磁盘上缓存 **30 天**（默认 `~/.cache/claimcite/v1/`，或 `$XDG_CACHE_HOME/claimcite/v1/`），改一行再跑不会把所有请求重发一遍。查询失败不缓存。单次运行想绕过缓存，加 `--no-cache`。
+查询成功的记录会在磁盘上缓存 **30 天**（默认 `~/.cache/claimcite/v1/`，或 `$XDG_CACHE_HOME/claimcite/v1/`），改一行再跑不会把所有请求重发一遍。查询失败不缓存。单次运行想绕过磁盘缓存，加 `--no-cache`。
+
+同一批核查中，CLI 和 MCP 可以复用内容完全相同的论文或网页文本的规范化结果。内存缓存为原文和规范化字符串合计预留最多 8 MiB。容量用完后，新文本仍会全文核查。每处引文都保留各自的判定、行号和摘录。
 
 抓取网页时每个网站每秒最多请求一次，所以有几百个链接的文档，第一次运行要几分钟。只想核查 DOI 和 PMID，加 `--no-web`。PDF 里的引文暂时不核对。
 
@@ -142,7 +148,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wasabihu/claimcite@v0.10.0
+      - uses: wasabihu/claimcite@v0.11.0
         with:
           files: "docs/**/*.md"  # 默认：所有 Markdown 文件
           fail-on: error         # 也可以是 warning、never
@@ -159,7 +165,7 @@ jobs:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.10.0
+    rev: v0.11.0
     hooks:
       - id: claimcite
         # args: [--no-web]   # 更快：不抓普通网页链接
@@ -192,7 +198,7 @@ repos:
 uv run python benchmarks/run.py
 ```
 
-详情与类别覆盖见 [`benchmarks/README.md`](benchmarks/README.md)。
+详情与类别覆盖见 [`benchmarks/README.md`](benchmarks/README.md)。另有[全文核查性能基准](benchmarks/README.md#full-text-performance)，比较耗时前会先核对完整 JSON 报告。
 
 ## 路线图
 

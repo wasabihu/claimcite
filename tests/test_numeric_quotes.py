@@ -12,7 +12,7 @@ from claimcite.check import check_text
 from claimcite.extract import extract_references
 from claimcite.report import coverage
 from claimcite.sources import Lookup, parse_pubmed
-from claimcite.text import quote_excerpt, quote_found
+from claimcite.text import match_quote, quote_excerpt, quote_found
 from claimcite.xerj import verify_xerj_span
 
 NUMBERS = [
@@ -35,6 +35,36 @@ NUMBERS = [
     ("P ≪ 0.05", "P = 0.05", False),
     ("RR ≫ 0.85", "RR = 0.85", False),
     ("507", "Patients (n = 507)", True),
+    ("100 m", "100 mg per day", False),
+    ("3:1", "randomized 3 : 1", True),
+    ("3:1", "3, 1", False),
+    ("P ≃ 0.03", "P = 0.03", False),
+    ("47−", "(47+)", False),
+    ("47", "(47+)", False),
+    ("47+", "(47+)", True),
+    ("HER2+", "HER2−", False),
+    ("0.82-0.89", "0.82 – 0.89", True),
+    ("-0.89", "95% CI 0.82–0.89", False),
+    ("0.89", "95% CI 0.82–0.89", True),
+    ("-65 years", "adults aged 18–65 years", False),
+    ("65 years", "adults aged 18–65 years", True),
+    ("0.89%", "range 0.82–0.89%", True),
+    ("-19", "COVID-19 pandemic", False),
+    ("COVID-19", "COVID-19 pandemic", True),
+    ("0.82-0.89", "0.82, 0.89", False),
+    ("-1.20", "95% CI -1.85–-1.20", True),
+    ("treated TB dying", "untreated TB dying", False),
+    ("controlled confounding", "uncontrolled confounding", False),
+    ("not able", "notable", False),
+    ("notable", "not able", False),
+    ("blinded review", "unblinded review", False),
+    ("treated…result", "untreated TB dying as a result", False),
+    ("effective", "ineffective, then effective", True),
+    ("treated", "treatedness and untreated", False),
+    ("effective", "effectively", False),
+    ("self efficacy", "self-efficacy", True),
+    ("中文术语", "这段中文 术语保留", True),
+    ("有效", "可能有效。", True),
     ("///", "No comparable text here", None),
 ]
 
@@ -42,6 +72,30 @@ NUMBERS = [
 @pytest.mark.parametrize(("quote", "source", "expected"), NUMBERS)
 def test_numeric_formats(quote, source, expected):
     assert quote_found(quote, source) is expected
+
+
+def test_short_ratio_and_signed_group_are_checked():
+    (ref,) = extract_references('Values "3:1" and "47+" PMID: 31055709')
+    assert ref.quotes == ["3:1", "47+"]
+
+
+NEGATIONS = [
+    ("study…effective", "study wasn't effective", (True, "negation_context")),
+    ("effective", "it wasn’t effective", (True, "negation_context")),
+    ("30% of cases", "14%, not 30% of cases", (True, "negation_context")),
+    ("30% of cases", "14%, not 20%, and 30% of cases", (True, None)),
+    ("significant", "non-significant", (True, "negation_context")),
+    ("study…effective", "study of notable effects was effective", (True, None)),
+    ("study…effective", "study was not ineffective", (False, None)),
+    ("not effective", "it was not effective", (True, None)),
+    ("not…effective", "it was not very effective", (True, None)),
+    ("没有影响", "研究显示没有影响", (True, None)),
+]
+
+
+@pytest.mark.parametrize(("q", "source", "expected"), NEGATIONS)
+def test_negation_needs_a_separate_word_outside_the_matched_text(q, source, expected):
+    assert match_quote(q, source) == expected
 
 
 def test_grouped_number_evidence_preserves_original_digits():
@@ -164,22 +218,31 @@ def test_browser_uses_the_same_numeric_and_metadata_rules():
     const fs = require('node:fs'), vm = require('node:vm');
     const page = fs.readFileSync(process.argv[1], 'utf8');
     const code = page.slice(page.indexOf('const CJK_RE ='), page.indexOf('/* Live CORS Registry Lookups'));
-    const api = vm.runInNewContext(code + '\\n({quoteFound,extractTextRefs})');
-    const {pairs, doc} = JSON.parse(fs.readFileSync(0, 'utf8'));
+    const api = vm.runInNewContext(code + '\\n({quoteFound,matchQuote,extractTextRefs})');
+    const {pairs, contexts, doc} = JSON.parse(fs.readFileSync(0, 'utf8'));
+    const hints = contexts.map(([q,s]) => {
+      const hit = api.matchQuote(q,s);
+      return [hit.found, hit.negation ? "negation_context" : null];
+    });
     const refs = api.extractTextRefs(doc).map(r => [r.id, r.line, r.quotes]);
-    process.stdout.write(JSON.stringify([pairs.map(([q,s]) => api.quoteFound(q,s)), refs]));
+    process.stdout.write(JSON.stringify([pairs.map(([q,s]) => api.quoteFound(q,s)), refs, hints]));
     """
-    data = {"pairs": NUMBERS, "doc": HEADER + 'Flag "ok" and "76%" and "３．５" PMID: 31055709'}
+    data = {
+        "pairs": NUMBERS,
+        "contexts": NEGATIONS,
+        "doc": HEADER + 'Flag "ok" and "76%" and "３．５" PMID: 31055709',
+    }
     out = subprocess.run(
         ["node", "-e", js, str(page)], input=json.dumps(data), text=True, capture_output=True, check=True
     )
-    matches, refs = json.loads(out.stdout)
+    matches, refs, hints = json.loads(out.stdout)
     assert matches == [expected for _, _, expected in NUMBERS]
+    assert hints == [list(expected) for _, _, expected in NEGATIONS]
     assert refs == [["31055709", 7, ["76%", "３．５"]]]
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node is optional for the browser comparison")
-def test_browser_adds_a_localized_hint_only_to_matched_number_quotes():
+def test_browser_localizes_number_negation_and_short_term_hints():
     page = Path(__file__).resolve().parents[1] / "docs" / "index.html"
     record = parse_pubmed((FIXTURES / "pubmed_efetch.xml").read_text())["31055709"]
     js = r"""
@@ -191,7 +254,8 @@ def test_browser_adds_a_localized_hint_only_to_matched_number_quotes():
     const api = vm.runInNewContext(code +
       'let locale; function T(){return I18N[locale]};' +
       '({verifyRef, render: (notes, lang) => { locale=lang; return notes.map(formatNote); }})');
-    const ref = {kind:"pmid", id:"31055709", quotes:["９５％", "3.5 cups/day", "35"]};
+    const ref = {kind:"pmid", id:"31055709", quotes:["９５％", "3.5 cups/day", "35",
+      "additional intakes were … associated with further lower mortality", "study limitations"]};
     const record = JSON.parse(fs.readFileSync(0, "utf8"));
     api.verifyRef(ref, null, new Map([["pmid:31055709",record]])).then(({notes,status}) => {
       process.stdout.write(JSON.stringify([status, notes, api.render(notes,"en"), api.render(notes,"zh")]));
@@ -206,7 +270,95 @@ def test_browser_adds_a_localized_hint_only_to_matched_number_quotes():
     )
     status, notes, en, zh = json.loads(out.stdout)
     assert status == "warning"
-    assert [n["type"] for n in notes] == ["info", "info", "warn"]
-    assert [n["compared"] for n in notes] == [True, True, True]
-    assert ["Only the number was compared" in line for line in en] == [True, False, False]
-    assert ["只比对了数值" in line for line in zh] == [True, False, False]
+    assert [n["type"] for n in notes] == ["info", "info", "warn", "info", "warn"]
+    assert all(n["compared"] is True for n in notes)
+    assert [i for i, line in enumerate(en) if "Only the number was compared" in line] == [0]
+    assert [i for i, line in enumerate(en) if "negation" in line] == [3]
+    assert [i for i, line in enumerate(en) if "a term" in line] == [4]
+    assert [i for i, line in enumerate(zh) if "只比对了数值" in line] == [0]
+    assert [i for i, line in enumerate(zh) if "否定词" in line] == [3]
+    assert [i for i, line in enumerate(zh) if "术语" in line] == [4]
+
+
+def test_negation_advisory_takes_precedence_over_number_only():
+    lu = Lookup(lambda u: "")
+    lu._cache[("pmid", "1")] = parse_pubmed((FIXTURES / "pubmed_efetch.xml").read_text())["31055709"]
+    lu._cache[("pmid", "1")].abstract = "The response rate was 14%, not 30%."
+    (f,) = check_text('Trial reported a "30%" response. PMID: 1', lu)
+    assert f.status == "ok"
+    assert [(q.text, q.found, q.advisory) for q in f.quote_checks] == [("30%", True, "negation_context")]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node is optional for the browser comparison")
+def test_browser_handles_bookshelf_pmid_bib_comments_corpus_uris_and_negated_numbers():
+    page = Path(__file__).resolve().parents[1] / "docs" / "index.html"
+    book_xml = (FIXTURES / "pubmed_book.xml").read_text(encoding="utf-8")
+    js = r"""
+    const fs = require('node:fs'), vm = require('node:vm');
+    const page = fs.readFileSync(process.argv[1], 'utf8');
+    const xml = fs.readFileSync(0, 'utf8');
+    const code = page.slice(page.indexOf('const I18N ='), page.indexOf('const el =')) +
+      page.slice(page.indexOf('const CJK_RE ='), page.indexOf('function ratio('));
+    class FakeDOMParser {
+      parseFromString(str) {
+        // Minimal XML query adapter for recorded PubmedBookArticle fixture check
+        const hasBook = str.includes('<PubmedBookArticle>');
+        const titleM = str.match(/<BookTitle>([^<]+)<\/BookTitle>/);
+        const yearM = str.match(/<Year>(\d{4})<\/Year>/);
+        return {
+          querySelector(sel) {
+            if (sel === 'parsererror' || sel === 'ERROR' || sel === 'PubmedArticle') return null;
+            if (sel === 'PubmedBookArticle > BookDocument' && hasBook) {
+              return {
+                querySelector(sub) {
+                  if (sub === 'Book > BookTitle' && titleM) return { textContent: titleM[1] };
+                  if (sub === 'Book > PubDate > Year' && yearM) return { textContent: yearM[1] };
+                  return null;
+                },
+                querySelectorAll() { return []; }
+              };
+            }
+            return null;
+          }
+        };
+      }
+    }
+    const ctx = {
+      DOMParser: FakeDOMParser,
+      REQUEST_TIMEOUT_MS: 5000,
+      AbortController,
+      setTimeout,
+      clearTimeout,
+      fetch: async () => ({ ok: true, status: 200, text: async () => xml }),
+    };
+    const api = vm.runInNewContext(code +
+      '\nlet locale="en"; function T(){return I18N[locale]};' +
+      '\n({extractTextRefs, lookupPmid, verifyRef, formatNote})', ctx);
+    (async () => {
+      const bib = '@comment{\n@article{ghost, doi={10.1000/ghost}}\n}\n@string{j = "a@b"}\n@article{real, doi={10.1000/real}}\n';
+      const bibRefs = api.extractTextRefs(bib).map(r => r.label);
+      const corpusRefs = api.extractTextRefs('See corpus://pack/10.1234/doc.txt#b=0-10 here.').map(r => [r.kind, r.id]);
+      const bookRec = await api.lookupPmid('28230935', null);
+      const negNum = await api.verifyRef(
+        {kind:'pmid', id:'1', quotes:['30%']},
+        null,
+        new Map([['pmid:1', {source:'PubMed', title:'T', year:2020, years:[2020], authors:[], abstract:'Rate was 14%, not 30%.', retracted:false}]])
+      );
+      const corpusVer = await api.verifyRef({kind:'corpus', id:'corpus://pack/10.1234/doc.txt#b=0-10', quotes:[]}, null, new Map());
+      process.stdout.write(JSON.stringify({
+        bibRefs,
+        corpusRefs,
+        bookSource: bookRec && bookRec.source,
+        bookYear: bookRec && bookRec.year,
+        negNote: api.formatNote(negNum.notes[0]),
+        corpusStatus: corpusVer.status,
+      }));
+    })();
+    """
+    out = subprocess.run(["node", "-e", js, str(page)], input=book_xml, text=True, capture_output=True, check=True)
+    res = json.loads(out.stdout)
+    assert res["bibRefs"] == ["real"]
+    assert res["corpusRefs"] == [["corpus", "corpus://pack/10.1234/doc.txt#b=0-10"]]
+    assert res["bookSource"] == "PubMed" and res["bookYear"] == 2017
+    assert "negation" in res["negNote"]
+    assert res["corpusStatus"] == "unchecked"

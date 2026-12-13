@@ -195,19 +195,80 @@ def test_tex_inline_thebibliography_and_shared_bib_across_two_tex_files():
     assert all(f.status == "ok" and not f.uncited for f in results["dir/shared.bib"])
     assert results["dir/ch1.tex"] == [] and results["dir/ch2.tex"] == []
 
-    # Inline \begin{thebibliography}
+    # Inline \begin{thebibliography} (ignoring % commented-out \bibitem and trailing % comments)
     inline_tex = """\
 See \\cite{k1} and \\cite{ghost}.
 \\begin{thebibliography}{9}
-\\bibitem{k1} Vaswani A et al. (2017). Attention Is All You Need. arXiv:1706.03762
+% \\bibitem{commented_out} Old Author (2018). Ignored Entry. doi:10.9999/does-not-exist-claimcite
+\\bibitem{k1} Vaswani A et al. (2017). Attention Is All You Need. arXiv:1706.03762 % key paper
 \\bibitem{k2} Kim Y, Je Y, Giovannucci E (2019). Coffee consumption and all-cause and cause-specific mortality: a meta-analysis by potential modifiers. doi:10.1007/s10654-019-00524-3
 \\end{thebibliography}
 """
     inline_res = check_documents({"inline.tex": inline_tex}, Lookup(http=_bib_http(), workers=1))["inline.tex"]
     by_id = {(f.ref.kind, f.ref.label): f for f in inline_res}
+    assert ("doi", "commented_out") not in by_id
     assert by_id[("arxiv", "k1")].status == "ok"
     assert by_id[("doi", "k2")].uncited is True and by_id[("doi", "k2")].status == "error"
     assert by_id[("marker", "ghost")].status == "error"
+
+
+def test_unlinked_bibtex_queries_title_metadata_and_does_not_collide_on_same_cite_key():
+    seen_urls: list[str] = []
+    holzel_search = (
+        __import__("conftest").FIXTURES / "crossref_search_holzel.json"
+    ).read_text(encoding="utf-8")
+    invented_search = (
+        __import__("conftest").FIXTURES / "crossref_search_invented.json"
+    ).read_text(encoding="utf-8")
+    esearch_empty = (
+        __import__("conftest").FIXTURES / "esearch_empty.json"
+    ).read_text(encoding="utf-8")
+    handle_holzel = (
+        __import__("conftest").FIXTURES / "handle_holzel.json"
+    ).read_text(encoding="utf-8")
+    esearch_doi_holzel = (
+        __import__("conftest").FIXTURES / "esearch_doi_holzel.json"
+    ).read_text(encoding="utf-8")
+    pubmed_holzel = (
+        __import__("conftest").FIXTURES / "pubmed_holzel.xml"
+    ).read_text(encoding="utf-8")
+
+    def http(url: str) -> str:
+        seen_urls.append(url)
+        if "query.bibliographic=" in url:
+            assert "%40article%7Bshared_key%7D" not in url
+            if "Mindfulness" in url or "mindfulness" in url:
+                return holzel_search
+            return invented_search
+        if "api/handles/10.1016/j.pscychresns.2010.08.006" in url:
+            return handle_holzel
+        if "esearch.fcgi" in url and "10.1016" in url:
+            return esearch_doi_holzel
+        if "efetch.fcgi?db=pubmed&id=21071182" in url:
+            return pubmed_holzel
+        if "esearch.fcgi" in url:
+            return esearch_empty
+        raise AssertionError(f"unexpected url: {url}")
+
+    bib_a = """\
+@article{shared_key,
+  author = {H{\\"o}lzel, Britta K. and Carmody, James},
+  title = {Mindfulness practice leads to increases in regional brain gray matter density},
+  journal = {Psychiatry Research: Neuroimaging},
+  year = {2011}
+}
+"""
+    bib_b = """\
+@article{shared_key,
+  author = {Nobody, Fake},
+  title = {A completely fabricated paper title that exists nowhere},
+  journal = {Journal of Nothing},
+  year = {2023}
+}
+"""
+    res = check_documents({"a.bib": bib_a, "b.bib": bib_b}, Lookup(http=http, workers=1), web=False, search=True)
+    assert res["a.bib"][0].status == "ok" and res["a.bib"][0].found_via == "crossref"
+    assert res["b.bib"][0].status == "warning" and res["b.bib"][0].note == "not_found"
 
 
 def test_tex_blocks_lfi_traversal_absolute_paths_and_escaping_bib_symlinks(tmp_path, monkeypatch, capsys):

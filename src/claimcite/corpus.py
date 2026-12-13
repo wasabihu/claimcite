@@ -22,6 +22,7 @@ Security & performance guarantees:
 from __future__ import annotations
 
 import csv
+import errno
 import hashlib
 import os
 import re
@@ -265,6 +266,8 @@ def _open_regular_bytes(path: Path, *, max_bytes: int) -> tuple[bytes | None, st
                 chunks.append(chunk)
         return b"".join(chunks), hasher.hexdigest(), None
     except OSError as exc:
+        if exc.errno in (errno.ELOOP, getattr(errno, "EMLINK", errno.ELOOP)):
+            return None, None, "target is a symbolic link (not a regular file)"
         reason = exc.strerror if exc.strerror else type(exc).__name__
         return None, None, reason
     finally:
@@ -427,6 +430,13 @@ class CorpusVerifier:
                 pack=parsed.pack,
                 rel_path=row.rel_path,
                 detail="target symlink escapes corpus pack root",
+            )
+        if target_path.is_symlink():
+            return CorpusResult(
+                state="unsafe_path",
+                pack=parsed.pack,
+                rel_path=row.rel_path,
+                detail="target is a symbolic link (not a regular file)",
             )
         if not target_path.exists():
             return CorpusResult(

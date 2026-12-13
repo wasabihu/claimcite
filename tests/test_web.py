@@ -68,6 +68,24 @@ def test_html_markup_and_whitespace_are_normalised():
     assert check_page(web_ref(), WebHttp()).quotes[0][1] is True
 
 
+def test_inline_html_tags_do_not_split_words_or_grouped_numbers_while_blocks_separate():
+    html = (
+        "<html><body>"
+        "<p><span class='drop'>V</span>accines are <mark>effec</mark>tive in 19,<span>114</span> adults</p>"
+        "<p>Next paragraph</p>"
+        "</body></html>"
+    )
+    res = check_page(
+        web_ref(("Vaccines are effective in 19,114 adults", "adults Next paragraph", "adultsNext")),
+        WebHttp(page=html),
+    )
+    assert res.quotes == [
+        ("Vaccines are effective in 19,114 adults", True),
+        ("adults Next paragraph", True),
+        ("adultsNext", False),
+    ]
+
+
 def test_script_and_noscript_text_is_ignored():
     result = check_page(web_ref(("THIS TEXT LIVES ONLY IN A SCRIPT TAG",)), WebHttp())
     assert result.quotes[0][1] is False
@@ -95,6 +113,8 @@ def test_network_failure_stays_unchecked():
     f = findings_for(http=http)[0]
     assert f.status == "unchecked"
     assert f.web.state == "failed"
+    assert f.error == "OSError"
+    assert json.loads(to_json([f]))["findings"][0]["error"] == "OSError"
 
 
 def test_robots_disallow_skips_the_page_request():

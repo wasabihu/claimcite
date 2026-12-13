@@ -111,6 +111,7 @@ def test_openalex_batches_fifty_dois_caches_individually_and_redacts_credentials
 
     assert len(batch_calls) == 2
     assert [u.count("10.") for u in batch_calls] == [50, 5]
+    assert all("authorships" in u for u in batch_calls)
     assert all("mailto=private%40example.org" in u or "mailto=private@example.org" in u for u in batch_calls)
     assert all("api_key=SECRET_OA_KEY" in u for u in batch_calls)
     assert out["10.1145/3442188.3445922"].year == 2021

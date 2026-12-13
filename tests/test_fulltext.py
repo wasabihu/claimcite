@@ -50,7 +50,7 @@ def test_pubmed_quote_absent_from_abstract_falls_back_to_pmc_fulltext():
 
     body_only_quote = (
         "The Risk Of Bias In Non-randomized Studies - of Interventions (ROBINS-I) tool was "
-        "developed to evaluate estimates of the effects of deliberate intervention"
+        "developed to evaluate estimates of the effects of deliberate interventions"
     )
     text = (
         "Higgins (2024). A tool to assess risk of bias in non-randomized follow-up studies of "
@@ -62,6 +62,11 @@ def test_pubmed_quote_absent_from_abstract_falls_back_to_pmc_fulltext():
     assert f.record.pmcid == "PMC11098530"
     assert f.quotes == [(body_only_quote, True)]
     assert any("db=pmc&id=11098530" in c for c in calls)
+    # The old fixture quotation ended one letter early, inside "interventions".
+    truncated = body_only_quote[:-1]
+    (cut,) = check_text(text.replace(body_only_quote, truncated), Lookup(http=http), web=False, search=False)
+    assert cut.status == "warning" and cut.quotes == [(truncated, False)]
+    assert cut.quote_checks[0].excerpt is None
 
 
 def test_crossref_record_without_abstract_falls_back_to_europepmc_oa_fulltext():

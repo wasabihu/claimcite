@@ -179,6 +179,17 @@ def test_corpus_blocks_traversal_symlink_escape_and_never_caches_to_sqlite(tmp_p
     assert res_link.state == "unsafe_path"
     assert "TOP SECRET" not in (res_link.detail or "")
 
+    # Intra-pack symlink must also fail closed as unsafe_path (error), never io_error (unchecked)
+    intra_pack = roots_dir / "intra-pack"
+    intra_pack.mkdir()
+    real_in_pack = intra_pack / "real.md"
+    real_in_pack.write_text("Real pack text\n", encoding="utf-8")
+    real_sha = hashlib.sha256(real_in_pack.read_bytes()).hexdigest()
+    (intra_pack / "alias.md").symlink_to(real_in_pack)
+    (intra_pack / "MANIFEST.tsv").write_text(f"path\tsha256\nalias.md\t{real_sha}\n", encoding="utf-8")
+    (f_intra,) = check_text("See corpus://intra-pack/alias.md", Lookup(http=lambda u: ""), corpus_config=CorpusConfig(roots=(roots_dir,)))
+    assert f_intra.status == "error" and f_intra.corpus is not None and f_intra.corpus.state == "unsafe_path"
+
     # Never writes local corpus content to SQLite registry cache
     good_root = tmp_path / "good_corpora"
     _make_corpus_pack(good_root, "priv", {"note.md": ("Private local text", "n1")})
@@ -248,6 +259,24 @@ def test_verifier_plugin_protocol_opt_in_fail_closed_and_scheme_protection(monke
     assert prefetched == ["emem:fact:9f8e7d6c"]
     assert f.status == "ok" and f.plugin == "emem" and f.ref.kind == "emem"
 
+    # YAML header is skipped and short straight quotes do not pair across words into phantom "and"
+    yaml_doc = '---\ntitle: "Note"\nmeta: emem:fact:in_header\n---\nFlag "ok" and "76%" (emem:fact:9f8e7d6c).\n'
+    seen_plugin_refs: list[Reference] = []
+    reg2 = VerifierRegistry(
+        [
+            VerifierSpec(
+                name="emem",
+                schemes=("emem",),
+                verify=lambda ref, ctx: (seen_plugin_refs.append(ref) or Finding(ref, status="ok", exists=True)),
+            )
+        ]
+    )
+    (f_yaml,) = check_text(yaml_doc, Lookup(http=lambda u: ""), verifiers=reg2)
+    assert len(seen_plugin_refs) == 1
+    assert seen_plugin_refs[0].line == 5
+    assert seen_plugin_refs[0].quotes == ["76%"]
+    assert [q.line for q in f_yaml.quote_checks] == [5]
+
     # 4. MCP never exposes corpus_root or plugin arguments; invalid env fails closed
     for tool in TOOLS:
         props = tool["inputSchema"]["properties"]
@@ -301,9 +330,20 @@ def test_audit_bundle_export_vericompile_alignment_and_tamper_verification(tmp_p
     ev = bundle_data["files"][0]["findings"][0]["evidence_spans"][0]
     assert ev["scheme"] == "corpus" and ev["start"] == 0 and ev["end"] == 50 and len(ev["sha256"]) == 64
 
-    # 1. Offline verify-bundle --check-docs succeeds on untouched bundle + doc
+    # 1. Offline verify-bundle --check-docs succeeds on untouched bundle + doc,
+    #    including when both doc and bundle use relative paths in different subdirectories.
     assert cli.main(["verify-bundle", str(bundle_file), "--check-docs"]) == 0
     assert "OK:" in capsys.readouterr().out
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "artifacts").mkdir()
+    rel_doc = tmp_path / "docs" / "sub.md"
+    rel_doc.write_text("Plain draft without external lookups.\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["check", "docs/sub.md", "--bundle", "artifacts/sub.bundle.json"]) == 0
+    _ = capsys.readouterr()
+    assert cli.main(["verify-bundle", "artifacts/sub.bundle.json", "--check-docs"]) == 0
+    assert "1 doc(s) verified" in capsys.readouterr().out
 
     # 2. Tampering 1 character in the source document is caught by --check-docs
     doc.write_text(doc.read_text(encoding="utf-8") + " ", encoding="utf-8")

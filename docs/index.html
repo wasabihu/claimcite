@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>claimcite v0.10.0 — Zero-dependency citation audit CLI, MCP server &amp; live browser checker</title>
+  <title>claimcite v0.11.0 — Zero-dependency citation audit CLI, MCP server &amp; live browser checker</title>
   <meta name="description" content="Verify citations directly in your browser (zero backend) or via CLI, GitHub Action, and stdio MCP. Catch fabricated DOIs, swapped authors, retracted papers, broken BibTeX/LaTeX, and misquoted text.">
-  <meta property="og:title" content="claimcite v0.10.0 — Verify every citation before it ships">
+  <meta property="og:title" content="claimcite v0.11.0 — Verify every citation before it ships">
   <meta property="og:description" content="Zero-dependency Python CLI, stdio MCP server, and zero-backend browser playground for DOIs, PMIDs, arXiv, BibTeX/LaTeX, retractions, and quotes.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://wasabihu.github.io/claimcite/">
@@ -581,7 +581,7 @@
     <div class="wrap nav">
       <div class="brand">
         <span>claimcite</span>
-        <span class="brand-ver">v0.10.0 · MIT</span>
+        <span class="brand-ver">v0.11.0 · MIT</span>
       </div>
       <nav class="nav-links" aria-label="Primary">
         <a href="#playground" class="hide-sm" data-en>Playground</a>
@@ -615,8 +615,8 @@
           <button class="copy-btn" data-copy="uv tool install claimcite" type="button" data-en>Copy</button>
           <button class="copy-btn" data-copy="uv tool install claimcite" type="button" data-zh>复制</button>
         </div>
-        <a class="btn" href="https://github.com/wasabihu/claimcite/releases/tag/v0.10.0" target="_blank" rel="noopener" data-en>v0.10.0 Release (329 tests · 30/30 benchmark)</a>
-        <a class="btn" href="https://github.com/wasabihu/claimcite/releases/tag/v0.10.0" target="_blank" rel="noopener" data-zh>v0.10.0 发行版（329 项测试 · 30/30 基准）</a>
+        <a class="btn" href="https://github.com/wasabihu/claimcite/releases/tag/v0.11.0" target="_blank" rel="noopener" data-en>v0.11.0 Release (406 tests · 30/30 benchmark)</a>
+        <a class="btn" href="https://github.com/wasabihu/claimcite/releases/tag/v0.11.0" target="_blank" rel="noopener" data-zh>v0.11.0 发行版（406 项测试 · 30/30 基准）</a>
       </div>
     </div>
 
@@ -686,8 +686,8 @@
     </section>
 
     <section id="checks">
-      <h2 data-en>What claimcite v0.10.0 checks</h2>
-      <h2 data-zh>claimcite v0.10.0 核心核查能力</h2>
+      <h2 data-en>What claimcite v0.11.0 checks</h2>
+      <h2 data-zh>claimcite v0.11.0 核心核查能力</h2>
       <p class="section-sub" data-en>Deterministic 4-state verification (ok / warning / error / not checked) — false alarms are worse than misses.</p>
       <p class="section-sub" data-zh>严格确定性四态判定（通过 / 警告 / 错误 / 未核查）——宁漏不误报，不拿网络异常伪造 CI 错误。</p>
 
@@ -774,10 +774,10 @@ claimcite check --diff origin/main</code></pre>
         <div class="code-card">
           <div class="code-head">
             <span>GitHub Action (PR Diff + Inline Annotations)</span>
-            <button class="copy-btn" data-copy="- uses: wasabihu/claimcite@v0.10.0&#10;  with:&#10;    files: &quot;docs/**/*.md&quot;&#10;    diff-base: origin/main&#10;    annotations: &quot;true&quot;&#10;    fail-on: error" type="button" data-en>Copy</button>
-            <button class="copy-btn" data-copy="- uses: wasabihu/claimcite@v0.10.0&#10;  with:&#10;    files: &quot;docs/**/*.md&quot;&#10;    diff-base: origin/main&#10;    annotations: &quot;true&quot;&#10;    fail-on: error" type="button" data-zh>复制</button>
+            <button class="copy-btn" data-copy="- uses: wasabihu/claimcite@v0.11.0&#10;  with:&#10;    files: &quot;docs/**/*.md&quot;&#10;    diff-base: origin/main&#10;    annotations: &quot;true&quot;&#10;    fail-on: error" type="button" data-en>Copy</button>
+            <button class="copy-btn" data-copy="- uses: wasabihu/claimcite@v0.11.0&#10;  with:&#10;    files: &quot;docs/**/*.md&quot;&#10;    diff-base: origin/main&#10;    annotations: &quot;true&quot;&#10;    fail-on: error" type="button" data-zh>复制</button>
           </div>
-          <pre><code>- uses: wasabihu/claimcite@v0.10.0
+          <pre><code>- uses: wasabihu/claimcite@v0.11.0
   with:
     files: "docs/**/*.md"
     diff-base: origin/main
@@ -788,12 +788,12 @@ claimcite check --diff origin/main</code></pre>
         <div class="code-card">
           <div class="code-head">
             <span>pre-commit Hook (.md, .bib, .tex)</span>
-            <button class="copy-btn" data-copy="repos:&#10;  - repo: https://github.com/wasabihu/claimcite&#10;    rev: v0.10.0&#10;    hooks:&#10;      - id: claimcite&#10;        args: [--no-web]" type="button" data-en>Copy</button>
-            <button class="copy-btn" data-copy="repos:&#10;  - repo: https://github.com/wasabihu/claimcite&#10;    rev: v0.10.0&#10;    hooks:&#10;      - id: claimcite&#10;        args: [--no-web]" type="button" data-zh>复制</button>
+            <button class="copy-btn" data-copy="repos:&#10;  - repo: https://github.com/wasabihu/claimcite&#10;    rev: v0.11.0&#10;    hooks:&#10;      - id: claimcite&#10;        args: [--no-web]" type="button" data-en>Copy</button>
+            <button class="copy-btn" data-copy="repos:&#10;  - repo: https://github.com/wasabihu/claimcite&#10;    rev: v0.11.0&#10;    hooks:&#10;      - id: claimcite&#10;        args: [--no-web]" type="button" data-zh>复制</button>
           </div>
           <pre><code>repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.10.0
+    rev: v0.11.0
     hooks:
       - id: claimcite
         args: [--no-web]</code></pre>
@@ -818,7 +818,7 @@ claimcite check --diff origin/main</code></pre>
   </main>
 
   <footer class="wrap">
-    <div>claimcite v0.10.0 · MIT License</div>
+    <div>claimcite v0.11.0 · MIT License</div>
     <div class="foot-links">
       <a href="https://github.com/wasabihu/claimcite" target="_blank" rel="noopener">GitHub</a>
       <a href="https://pypi.org/project/claimcite/" target="_blank" rel="noopener">PyPI</a>
@@ -901,6 +901,8 @@ claimcite check --diff origin/main</code></pre>
           quoteAbstract: (q) => `Found in the abstract · “${q}”`,
           quoteTitle: (q) => `Found in the title · “${q}”`,
           numberOnly: "Only the number was compared. Check the group, measure and units.",
+          negationContext: "The source contains a negation just before the match or in omitted text. Read the full sentence.",
+          shortTerm: "Check whether the quotation marks introduce a term or indicate a direct quote.",
           quoteMissing: (q) => `Not found in the abstract or title · “${q}”`,
           quoteUnknown: (q) => `No abstract available to check “${q}”`,
           quoteCjk: (q) => `Chinese quote cannot be compared verbatim with this abstract · “${q}”`,
@@ -908,6 +910,7 @@ claimcite check --diff origin/main</code></pre>
           quoteSkipped: (q) => `Source unavailable for comparison · “${q}”`,
           webSkipped: "Web link skipped in browser playground (no proxy / SSRF). Use claimcite CLI or MCP.",
           xerjSkipped: "Local xerj:// span requires local loopback XERJ via CLI or MCP.",
+          corpusSkipped: "Local corpus:// check requires CLI or MCP.",
           lookupErr: (e) => `Lookup failed (${e}); left not checked`,
           authorsLabel: (a) => `Authors: ${a}`,
           sourceLabel: (s) => `Source: ${s}`,
@@ -940,6 +943,8 @@ claimcite check --diff origin/main</code></pre>
           quoteAbstract: (q) => `摘要中找到「${q}」`,
           quoteTitle: (q) => `标题中找到「${q}」`,
           numberOnly: "只比对了数值，请核对对象、指标和单位。",
+          negationContext: "匹配片段前或省略处有否定词，请结合原句核对含义。",
+          shortTerm: "请确认引号用于标注术语还是逐字引用。",
           quoteMissing: (q) => `摘要与标题中未找到「${q}」`,
           quoteUnknown: (q) => `未提供摘要，无法核对「${q}」`,
           quoteCjk: (q) => `摘要与中文引文语言不同，无法逐字核对「${q}」`,
@@ -947,6 +952,7 @@ claimcite check --diff origin/main</code></pre>
           quoteSkipped: (q) => `未取得出处内容，无法核对「${q}」`,
           webSkipped: "浏览器零后端模式不抓取任意网页（防 SSRF），请使用 CLI 或 MCP 核查网页。",
           xerjSkipped: "本地 xerj:// 片段需通过本机 CLI 或 MCP 连接回环 XERJ 节点核查。",
+          corpusSkipped: "本地 corpus:// 语料核验需使用 CLI 或 MCP。",
           lookupErr: (e) => `请求失败（${e}），保持未核查`,
           authorsLabel: (a) => `登记作者：${a}`,
           sourceLabel: (s) => `数据来源：${s}`,
@@ -1089,9 +1095,13 @@ claimcite check --diff origin/main</code></pre>
           .trim();
       }
       // Keep numbers intact at quote boundaries, as in claimcite.text.letters.
-      const numberPattern = /(?:[<>≤≥≠≪≫≈] *)?(?:[-+±] *)?(?:(?:[1-9]\p{Nd}{0,2}(?:(?:,\p{Nd}{3})+|(?: \p{Nd}{3})+)(?!\p{Nd})|\p{Nd}+)(?:\.\p{Nd}+)?|\.\p{Nd}+)(?: *[%‰])?/u;
-      const numericQuote = new RegExp("^" + numberPattern.source + "$", "u");
-      const quoteTokens = new RegExp("(" + numberPattern.source + ")|[\\p{L}\\p{Nl}\\p{No}]+|/", "gu");
+      const numberPattern = /(?:[<>≤≥≠≪≫≈≃≅≲≳~∼] *)?(?:± *|(?<![\p{L}\p{N}_%‰])(?<![\p{Nd}%‰] )[-+] *)?(?:(?:[1-9]\p{Nd}{0,2}(?:(?:,\p{Nd}{3})+|(?: \p{Nd}{3})+)(?!\p{Nd})|\p{Nd}+)(?:\.\p{Nd}+)?|\.\p{Nd}+)(?: *[%‰])?(?:[+-](?![\p{L}\p{N}_]| *[-+]? *\.?\p{Nd}))?/u;
+      const numericQuote = new RegExp("^(?:" + numberPattern.source + "|\\p{Nd}+ *: *\\p{Nd}+)$", "u");
+      const quoteTokens = new RegExp("(" + numberPattern.source + ")|[\\p{L}\\p{Nl}\\p{No}]+|/|(?<=\\p{Nd}) *: *(?=\\p{Nd})|(?<=[\\p{Nd}%‰]) *- *(?=[-+±]? *\\.?\\p{Nd})", "gu");
+      const wordLetter = c => c <= "\u052f" && /\p{L}/u.test(c);
+      const splitsWord = (s, i) => i > 0 && i < s.length && wordLetter(s[i - 1]) && wordLetter(s[i]);
+      const negationInGap = /\b(?:no|not|non|never|neither|nor|without|cannot|(?:is|are|was|were|do|does|did|has|have|had|ca|could|wo|would|should|must|need|might)n t)\b/;
+      const negationBefore = new RegExp(negationInGap.source + " ?$");
       function quoteTypography(s) {
         return String(s || "").normalize("NFKC")
           .replace(/·/g, ".").replace(/×/g, "x").replace(/[‐-―−]/g, "-")
@@ -1102,7 +1112,8 @@ claimcite check --diff origin/main</code></pre>
         let key = "";
         let numberEnd = -1;
         for (const match of text.matchAll(quoteTokens)) {
-          const [part, number] = match;
+          const part = match[0].trim(), number = match[1];
+          if (key && wordLetter(key[key.length - 1]) && wordLetter(part[0])) key += " ";
           if (number) {
             key += "|" + number.replace(/[ ,]/g, "") + "|";
             numberEnd = match.index + number.length;
@@ -1195,18 +1206,29 @@ claimcite check --diff origin/main</code></pre>
         if (r >= 0.55) return "partial";
         return "mismatch";
       }
-      function quoteFound(quote, haystack) {
-        if (!haystack || (CJK_RE.test(quote) && !CJK_RE.test(haystack))) return null;
+      function matchQuote(quote, haystack) {
+        if (!haystack || (CJK_RE.test(quote) && !CJK_RE.test(haystack))) return { found: null };
         const hay = normLetters(haystack);
         const parts = quote.split(/\s*(?:…+|\.\.\.+)\s*/).map(normLetters).filter(Boolean);
-        if (!parts.length) return null;
-        let cursor = 0;
+        if (!parts.length) return { found: null };
+        let cursor = 0, negation = false;
         for (const part of parts) {
-          const start = hay.indexOf(part, cursor);
-          if (start < 0) return false;
+          let start = hay.indexOf(part, cursor);
+          while (start >= 0 && (splitsWord(hay, start) || splitsWord(hay, start + part.length))) {
+            start = hay.indexOf(part, start + 1);
+          }
+          if (start < 0) return { found: false };
+          if (cursor) {
+            if (negationInGap.test(hay.slice(cursor, start))) negation = true;
+          } else if (negationBefore.test(hay.slice(0, start))) {
+            negation = true;
+          }
           cursor = start + part.length;
         }
-        return true;
+        return { found: true, negation };
+      }
+      function quoteFound(quote, haystack) {
+        return matchQuote(quote, haystack).found;
       }
 
       /* Extraction: BibTeX (O(n) scanner) & Markdown/Plain text */
@@ -1258,6 +1280,15 @@ claimcite check --diff origin/main</code></pre>
           }
           return text.slice(start, i);
         }
+        function skipBalanced(openCh, closeCh) {
+          let depth = 1;
+          while (i < n && depth > 0) {
+            if (text[i] === "\\" && i + 1 < n) { adv(2); continue; }
+            if (text[i] === openCh) depth = Math.min(depth + 1, 64);
+            else if (text[i] === closeCh) depth--;
+            adv(1);
+          }
+        }
         while (i < n) {
           const at = text.indexOf("@", i);
           if (at === -1) break;
@@ -1276,10 +1307,14 @@ claimcite check --diff origin/main</code></pre>
           const etype = text.slice(tStart, i).toLowerCase();
           skipWs();
           if (!etype || i >= n || (text[i] !== "{" && text[i] !== "(")) continue;
-          const close = text[i] === "{" ? "}" : ")";
+          const open = text[i];
+          const close = open === "{" ? "}" : ")";
           adv(1);
+          if (etype === "comment" || etype === "preamble" || etype === "string") {
+            skipBalanced(open, close);
+            continue;
+          }
           skipWs();
-          if (etype === "comment" || etype === "preamble" || etype === "string") continue;
           const kStart = i;
           while (i < n && text[i] !== "," && text[i] !== close && !/\s/.test(text[i])) adv(1);
           const key = text.slice(kStart, i).trim();
@@ -1393,6 +1428,7 @@ claimcite check --diff origin/main</code></pre>
         const PMID_G = /\bPMID:?\s*(\d{1,9})\b|https?:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/(\d{1,9})\/?/gi;
         const ARXIV_G = /(?:\barxiv:\s*|https?:\/\/(?:export\.)?arxiv\.org\/(?:abs|pdf|html)\/)(\d{4}\.\d{4,5}(?:v\d+)?)/gi;
         const XERJ_G = /\bxerj:\/\/[^\s<>'"\u0080-\uffff]+/gi;
+        const CORPUS_G = /\bcorpus:\/\/[^\s<>'"\u0080-\uffff]+/gi;
         const URL_G = /https?:\/\/[^\s<>'"\u0080-\uffff]+/gi;
 
         lines.forEach((rawLine, idx) => {
@@ -1405,6 +1441,11 @@ claimcite check --diff origin/main</code></pre>
 
           for (const m of line.matchAll(XERJ_G)) {
             hits.push({ s: m.index, e: m.index + m[0].length, kind: "xerj", id: cleanId(m[0]) });
+          }
+          for (const m of line.matchAll(CORPUS_G)) {
+            if (!overlaps(m.index, m.index + m[0].length)) {
+              hits.push({ s: m.index, e: m.index + m[0].length, kind: "corpus", id: cleanId(m[0]) });
+            }
           }
           for (const m of line.matchAll(DOI_G)) {
             if (!overlaps(m.index, m.index + m[0].length)) {
@@ -1580,8 +1621,37 @@ claimcite check --diff origin/main</code></pre>
         if (!resp.ok) throw new Error(`PubMed HTTP ${resp.status}`);
         const xmlText = await resp.text();
         const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+        if (doc.querySelector("parsererror") || doc.querySelector("ERROR")) {
+          throw new Error("PubMed XML error");
+        }
         const art = doc.querySelector("PubmedArticle");
-        if (!art) return null;
+        if (!art) {
+          const book = doc.querySelector("PubmedBookArticle > BookDocument");
+          if (!book) return null;
+          const title = (book.querySelector("ArticleTitle")?.textContent || book.querySelector("Book > BookTitle")?.textContent || "").replace(/\s+/g, " ").trim() || null;
+          const years = [];
+          for (const sel of ["Book > PubDate > Year", "ContributionDate > Year", "DateRevised > Year"]) {
+            const y = book.querySelector(sel)?.textContent?.trim();
+            if (y && /^\d{4}$/.test(y) && !years.includes(Number(y))) years.push(Number(y));
+          }
+          const authors = [...book.querySelectorAll("AuthorList > Author")]
+            .slice(0, 50)
+            .map((a) => a.querySelector("LastName")?.textContent?.trim() || a.querySelector("CollectiveName")?.textContent?.trim())
+            .filter(Boolean);
+          const abstract = [...book.querySelectorAll("AbstractText")].map((n) => n.textContent.trim()).filter(Boolean).join(" ") || null;
+          const pubTypes = [...book.querySelectorAll("PublicationType")].map((n) => n.textContent.trim());
+          return {
+            source: "PubMed",
+            title,
+            year: years[0] || null,
+            years,
+            authors,
+            abstract,
+            retracted: pubTypes.includes("Retracted Publication"),
+            retractionDoi: null,
+            pubTypes
+          };
+        }
         const title = (art.querySelector("Article > ArticleTitle")?.textContent || "").replace(/\s+/g, " ").trim() || null;
         const years = [];
         for (const sel of ["JournalIssue > PubDate > Year", "ArticleDate > Year"]) {
@@ -1614,6 +1684,9 @@ claimcite check --diff origin/main</code></pre>
         }
         if (ref.kind === "xerj") {
           return { ref, status: "unchecked", record: null, notes: [{ type: "info", key: "xerjSkipped" }] };
+        }
+        if (ref.kind === "corpus") {
+          return { ref, status: "unchecked", record: null, notes: [{ type: "info", key: "corpusSkipped" }] };
         }
         let record = null;
         try {
@@ -1673,8 +1746,10 @@ claimcite check --diff origin/main</code></pre>
         }
 
         for (const q of ref.quotes || []) {
-          const inAbstract = quoteFound(q, record.abstract);
-          const inTitle = inAbstract !== true && quoteFound(q, record.title) === true;
+          const match = matchQuote(q, record.abstract);
+          const inAbstract = match.found;
+          const titleMatch = inAbstract !== true && matchQuote(q, record.title);
+          const inTitle = titleMatch && titleMatch.found === true;
           let key;
           if (inAbstract === true) key = "quoteAbstract";
           else if (inTitle) key = "quoteTitle";
@@ -1683,7 +1758,8 @@ claimcite check --diff origin/main</code></pre>
           else key = record.abstract ? "quoteCjk" : "quoteUnknown";
           const missing = key === "quoteMissing";
           if (missing && status === "ok") status = "warning";
-          notes.push({ type: missing ? "warn" : "info", key, arg: q, compared: inAbstract !== null || inTitle });
+          const negation = inTitle ? titleMatch.negation : match.negation;
+          notes.push({ type: missing ? "warn" : "info", key, arg: q, compared: inAbstract !== null || inTitle, negation });
         }
 
         return { ref, status, record, notes };
@@ -1693,8 +1769,12 @@ claimcite check --diff origin/main</code></pre>
       function formatNote(n) {
         const t = T();
         if (n.key === "yearDiff" || n.key === "authorDiff") return t[n.key](n.a, n.b);
+        if (n.negation) return t[n.key](n.arg) + " · " + t.negationContext;
         if ((n.key === "quoteAbstract" || n.key === "quoteTitle") && numericQuote.test(quoteTypography(n.arg))) {
           return `${t[n.key](n.arg)} · ${t.numberOnly}`;
+        }
+        if (n.key === "quoteMissing" && /^[A-Za-z][A-Za-z'’-]*(?:\s+[A-Za-z][A-Za-z'’-]*)?$/.test(n.arg)) {
+          return t[n.key](n.arg) + " · " + t.shortTerm;
         }
         if (typeof t[n.key] === "function") return t[n.key](n.arg);
         return t[n.key] || "";
@@ -1758,7 +1838,7 @@ claimcite check --diff origin/main</code></pre>
 
           const idCode = document.createElement("code");
           idCode.className = "finding-id";
-          idCode.textContent = f.ref.kind === "xerj" ? f.ref.id : `${f.ref.kind}:${f.ref.id}`;
+          idCode.textContent = (f.ref.kind === "xerj" || f.ref.kind === "corpus") ? f.ref.id : `${f.ref.kind}:${f.ref.id}`;
           top.appendChild(idCode);
           row.appendChild(top);
 

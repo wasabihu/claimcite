@@ -119,6 +119,10 @@ CLI and MCP JSON keep the original `summary` and add `coverage.sources` and `cov
 
 **Quote the group or unit along with the number.** A paper might use `107` for a subgroup. When `"107"` matches, the report prompts you to check the context. Quoting a longer phrase such as `"107 participants"` narrows the match. This reminder leaves the verdict, coverage and exit code unchanged. JSON sets `quote_checks[].advisory` to `number_only` for these matches. Agent output lists them in `quote_advisories` when present.
 
+**Check the full sentence when a quote omits words.** In papers and web pages, `treated` no longer matches inside `untreated`. The matcher also preserves ratios such as `3:1` and trailing signs in `47+`. For short English phrases that are missing, check whether the writer used quotation marks to introduce a term. The warning stays visible.
+
+When a matched passage starts just after a recognized English negation or an ellipsis skips one, `quote_checks[].advisory` can be `negation_context`. For example, “they were … eligible” can skip “not”. This prompts review without changing the match, coverage or exit code. The check uses the first matching sequence and a small list of English words. It cannot determine whether the source supports a claim. Local XERJ and corpus spans retain their own literal matching rules.
+
 The browser playground links quotes preceding an identifier on the same line. It processes up to 15 entries per run and includes over-limit entries in the coverage denominator. Use CLI or MCP for cross-line numbered citations and open-access full text.
 
 ### Lookup cache
@@ -127,7 +131,11 @@ If reading an arXiv response raises a timeout, CLI and MCP retry that batch once
 
 Successful registry responses are cached on disk for **30 days** (default `~/.cache/claimcite/v1/`,
 or `$XDG_CACHE_HOME/claimcite/v1/`), so re-running after a one-line edit does not repeat every
-request. Lookup failures are never cached. Use `--no-cache` to bypass the cache for one run.
+request. Lookup failures are never cached. Use `--no-cache` to bypass the disk cache for one run.
+
+Within a batch, CLI and MCP can reuse the normalized text of identical paper or web sources.
+The in-memory cache budgets 8 MiB for original and normalized strings combined. When it fills up,
+each new text is still checked in full. Every quote keeps its own verdict, line and excerpt.
 
 Web pages are fetched at most once a second per site, so the first run over a document with hundreds of
 links takes minutes. Use `--no-web` to check only DOIs and PMIDs. Quotes in PDFs are not checked yet.
@@ -162,7 +170,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wasabihu/claimcite@v0.10.0
+      - uses: wasabihu/claimcite@v0.11.0
         with:
           files: "docs/**/*.md"  # default: every Markdown file
           fail-on: error         # or: warning, never
@@ -178,7 +186,7 @@ The report also appears in the job summary. Runs on Linux and macOS runners.
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.10.0
+    rev: v0.11.0
     hooks:
       - id: claimcite
         # args: [--no-web]   # faster: skip ordinary web links
@@ -212,7 +220,8 @@ Run the 30-case fixture-backed benchmark locally (zero network calls):
 uv run python benchmarks/run.py
 ```
 
-See [`benchmarks/README.md`](benchmarks/README.md) for what each category covers.
+See [`benchmarks/README.md`](benchmarks/README.md) for case coverage and a separate
+[full-text timing comparison](benchmarks/README.md#full-text-performance) that checks for changes in the JSON report.
 
 ## Roadmap
 

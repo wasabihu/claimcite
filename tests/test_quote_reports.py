@@ -6,7 +6,7 @@ from conftest import FIXTURES, FakeHttp
 from test_web import GOOD_QUOTE, PDF_BODY, WebHttp, doc
 
 from claimcite.bundle import build_bundle
-from claimcite.check import check_documents, check_text
+from claimcite.check import check_documents, check_text, quote_found
 from claimcite.extract import extract_references
 from claimcite.mcp import MCPServer
 from claimcite.report import to_agent, to_github, to_json, to_markdown
@@ -21,6 +21,72 @@ BODY = f'First "{GOOD}"[1].\n\nAgain "{GOOD}"[1].\n\nLast "{BAD}"[1].\n\n## Refe
 
 def coffee():
     return Lookup(http=FakeHttp({"efetch.fcgi?db=pubmed&id=31055709&": "pubmed_efetch.xml"}), workers=1)
+
+
+def test_negation_context_is_visible_without_claiming_a_misquotation():
+    doc = (
+        'A "additional intakes were … associated with further lower mortality"[1].\n\n'
+        'B "associated with further lower mortality"[1].\n\n'
+        'C "additional intakes were not associated with further lower mortality"[1].\n\n'
+        'D "additional intakes were associated with further lower mortality"[1].\n\n'
+        'E "additional intakes were not … further lower mortality"[1].\n\n'
+        "## References\n[1] PMID: 31055709"
+    )
+    result = check_documents({"review.md": doc}, coffee())
+    findings = result["review.md"]
+    (f,) = findings
+    assert [(q.line, q.found, q.advisory) for q in f.quote_checks] == [
+        (1, True, "negation_context"),
+        (3, True, "negation_context"),
+        (5, True, None),
+        (7, False, None),
+        (9, True, None),
+    ]
+    assert f.quote_checks[0].excerpt == "additional intakes were…"
+    assert f.quote_checks[3].excerpt is None
+    assert to_markdown(findings, "zh").count("否定词") == 2
+    assert to_markdown(findings, "en").count("negation") == 2
+    assert json.loads(to_json(findings))["findings"][0]["quote_checks"][0]["advisory"] == "negation_context"
+    payload = json.loads(to_agent(result))
+    assert [(q["line"], q["code"]) for q in payload["quote_advisories"]] == [
+        (1, "negation_context"),
+        (3, "negation_context"),
+    ]
+    assert [issue["line"] for issue in payload["issues"]] == [7]
+    assert payload["coverage"]["quotes"]["checked"] == 5
+    assert len(json.loads(to_sarif(result))["runs"][0]["results"]) == 1
+
+
+def test_short_terms_stay_visible_without_changing_a_miss_to_a_match():
+    text = (
+        'A "runner’s high"[1].\n\nB "study limitations"[1].\n\n'
+        'C "a longer false quotation"[1].\n\nD "35"[1].\n\n## References\n[1] PMID: 31055709'
+    )
+    findings = check_text(text, coffee())
+    (f,) = findings
+    assert f.status == "warning"
+    assert len(f.quote_checks) == 4
+    assert all(q.found is False and q.advisory is None for q in f.quote_checks)
+    for lang, hint in [("zh", "术语"), ("en", "a term")]:
+        notes = [s for s in to_markdown(findings, lang).splitlines() if hint in s]
+        assert len(notes) == 2
+        assert "runner’s high" in notes[0] and "study limitations" in notes[1]
+
+
+def test_a_partial_word_in_fulltext_is_not_evidence():
+    http = FakeHttp(
+        {
+            "efetch.fcgi?db=pubmed&id=40132810&": "pubmed_oa_40132810.xml",
+            "efetch.fcgi?db=pmc&id=11938218&": "pmc_fulltext_PMC11938218.xml",
+        }
+    )
+    text = 'A "treated TB dying as a result"[1].\n\nB "untreated TB dying as a result"[1].\n\n'
+    (finding,) = check_text(text + "## References\n[1] PMID: 40132810", Lookup(http))
+    assert finding.status == "warning"
+    assert [(q.line, q.found, q.source, q.excerpt) for q in finding.quote_checks] == [
+        (1, False, "fulltext", None),
+        (3, True, "fulltext", "untreated TB dying as a result"),
+    ]
 
 
 def test_number_only_is_a_per_occurrence_advisory_without_changing_the_verdict():
@@ -186,7 +252,10 @@ def test_mixed_fulltext_abstract_and_cross_language_share_one_fetch():
         }
     )
     abstract = parse_pubmed((FIXTURES / "pubmed_oa_38555664.xml").read_text())["38555664"].abstract
-    quote = abstract.split(".")[0][:95].strip()
+    quote = "Observational epidemiologic studies provide critical data for the evaluation of the potential effects"
+    assert abstract.startswith(quote)
+    assert abstract[:95].endswith("potential e")
+    assert quote_found(abstract[:95], abstract) is False
     body = "The Risk Of Bias In Non-randomized Studies - of Interventions (ROBINS-I) tool"
     text = f'First "{quote}"[1].\n\nThen "{body}"[1].\n\n再看「原文为英文无法核对」[1]。\n\n## References\n[1] PMID: 38555664'
     (finding,) = check_text(text, Lookup(http=http))
@@ -213,10 +282,13 @@ def test_diff_in_wrapped_quote_keeps_exact_quote_and_unquoted_edits_skip_old_mis
 
 
 def test_dangling_quoted_text_cannot_be_counted_as_verified():
-    text = f'First "{GOOD}"[1].\n\nNext "{BAD}"[2].\n\n## References\n[1] PMID: 31055709'
-    data = json.loads(to_agent(check_documents({"p": text}, coffee())))
-    assert data["coverage"]["quotes"] == {"checked": 1, "total": 2, "percent": 50.0}
-    assert data["unchecked_quotes"][0]["line"] == 3
+    text = f'First "{GOOD}"[1].\n\nNext "{BAD}"[2].\n\nMiddle "second"[2].\n\nAgain "{BAD}"[2].\n\n## References\n[1] PMID: 31055709'
+    findings = check_text(text, coffee())
+    marker = next(f for f in findings if f.ref.kind == "marker")
+    assert [q.line for q in marker.quote_checks] == [3, 5, 7]
+    data = json.loads(to_agent({"p": findings}))
+    assert data["coverage"]["quotes"] == {"checked": 1, "total": 4, "percent": 25.0}
+    assert [q["line"] for q in data["unchecked_quotes"]] == [3, 5, 7]
     assert data["unchecked_quotes"][0]["reason"] == "dangling_citation"
 
 

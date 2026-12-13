@@ -75,6 +75,7 @@ class WebResult:
     detail: str | None = None
     quotes: list[tuple[str, bool | None]] = dc_field(default_factory=list)
     excerpts: dict[str, str] = dc_field(default_factory=dict)
+    advisories: dict[str, str] = dc_field(default_factory=dict)
 
 
 @dataclass

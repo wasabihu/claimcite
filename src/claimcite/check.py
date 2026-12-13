@@ -3,14 +3,26 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 from .evidence import UNKNOWN, evidence_level
-from .extract import extract_references
+from .extract import TITLE_RE, extract_references
 from .models import Finding, QuoteCheck, QuoteSpan, Record, Reference, XerjResult
 from .sources import Lookup, LookupFailed
-from .text import CJK, compare_authors, compare_titles, is_number, letters, quote_excerpt, quote_found
+from .text import (
+    CJK,
+    SourceTextCache,
+    compare_authors,
+    compare_titles,
+    is_number,
+    letters,
+    match_quote,
+    quote_excerpt,
+    quote_found,
+)
 from .web import check_page
 from .xerj import XERJ_STATUS_MAP, extract_source_field, parse_xerj_uri, verify_xerj_span
 
@@ -19,6 +31,21 @@ __all__ = ["check_documents", "check_reference", "check_text", "compare_titles",
 _RETRACTED_PREFIX = re.compile(
     r"^(?:\[?\s*retracted(?:\s+article)?\s*\]?\s*[:—–-]\s*|retracted\s*:\s*)",
     re.IGNORECASE,
+)
+_TITLE_PUNCT = str.maketrans(
+    {
+        "“": '"',
+        "”": '"',
+        "‘": "'",
+        "’": "'",
+        "‐": "-",
+        "‑": "-",
+        "‒": "-",
+        "–": "-",
+        "—": "-",
+        "―": "-",
+        "−": "-",
+    }
 )
 
 
@@ -30,11 +57,13 @@ def check_reference(
     *,
     corpus_verifier: object | None = None,
     verifiers: object | None = None,
+    source_texts: SourceTextCache | None = None,
 ) -> Finding:
     if ref.kind == "marker":
         f = Finding(ref, status="error")
         for q in ref.quotes:
             _record_quote(f, q, None, None, "dangling_citation")
+        f.quote_checks.sort(key=lambda check: check.line)
         return f
     f = _check_source_reference(
         ref,
@@ -43,6 +72,7 @@ def check_reference(
         search=search,
         corpus_verifier=corpus_verifier,
         verifiers=verifiers,
+        source_texts=source_texts if source_texts is not None else SourceTextCache(),
     )
     f.source_status = f.status
     if ref.quotes and not f.quote_checks:
@@ -61,8 +91,10 @@ def _record_quote(
     source: str | None,
     reason: str | None = None,
     excerpt: str | None = None,
+    advisory: str | None = None,
 ) -> None:
-    advisory = "number_only" if found is True and is_number(q) else None
+    if found is True and advisory is None and is_number(q):
+        advisory = "number_only"
     for span in f.ref.quote_spans.get(q, [QuoteSpan(f.ref.line, f.ref.line)]):
         f.quote_checks.append(QuoteCheck(span.line, q, found, source, reason, excerpt, advisory))
 
@@ -91,10 +123,13 @@ def _other_quotes(f: Finding) -> None:
                 reason = "identifier_not_found"
             else:
                 reason = f.note or ("lookup_failed" if f.error else "unavailable")
-        _record_quote(f, q, found, source if found is not None else None, reason, excerpt)
+        hint = f.web.advisories.get(q) if f.web else None
+        _record_quote(f, q, found, source if found is not None else None, reason, excerpt, hint)
 
 
-def _registry_quotes(f: Finding, record: Record, lookup: Lookup | None) -> None:
+def _registry_quotes(
+    f: Finding, record: Record, lookup: Lookup | None, source_texts: SourceTextCache
+) -> None:
     """Keep the abstract answer independent of title and full-text fallback."""
     fulltext = None
     attempted = False
@@ -103,27 +138,29 @@ def _registry_quotes(f: Finding, record: Record, lookup: Lookup | None) -> None:
             f.quotes.append((q, None))
             _record_quote(f, q, None, None, "empty_quote")
             continue
-        found = f.abstract_matches[q] = quote_found(q, record.abstract)
+        found, hint = match_quote(q, record.abstract, cache=source_texts)
+        f.abstract_matches[q] = found
         source, original = "abstract", record.abstract
-        if not found and quote_found(q, record.title):
-            found, source, original = True, "title", record.title
+        if not found and (title := match_quote(q, record.title, cache=source_texts))[0]:
+            found, hint = title
+            source, original = "title", record.title
         elif found is False or (not record.abstract and not CJK.search(q)):
             if not attempted and callable(getattr(lookup, "fulltext", None)):
                 attempted = True
                 fulltext = lookup.fulltext(record)
                 f.fulltext_checked = bool(fulltext)
             if fulltext:
-                hit = quote_found(q, fulltext)
+                hit, fulltext_hint = match_quote(q, fulltext, cache=source_texts)
                 if hit is not None:
                     source = "abstract+fulltext" if found is False and not hit else "fulltext"
-                    found, original = hit, fulltext
+                    found, hint, original = hit, fulltext_hint, fulltext
         reason = None
         if found is None:
             source = None
             reason = "language_mismatch" if record.abstract and CJK.search(q) else "no_text"
-        excerpt = quote_excerpt(q, original) if found and original else None
+        excerpt = quote_excerpt(q, original, cache=source_texts) if found and original else None
         f.quotes.append((q, found))
-        _record_quote(f, q, found, source, reason, excerpt)
+        _record_quote(f, q, found, source, reason, excerpt, hint)
 
 
 def _check_corpus_reference(ref: Reference, corpus_verifier: object | None) -> Finding:
@@ -149,6 +186,7 @@ def _check_source_reference(
     web: bool = True,
     search: bool = True,
     *,
+    source_texts: SourceTextCache,
     corpus_verifier: object | None = None,
     verifiers: object | None = None,
 ) -> Finding:
@@ -157,18 +195,19 @@ def _check_source_reference(
     if ref.kind == "corpus":
         return _check_corpus_reference(ref, corpus_verifier)
     if ref.kind == "text":
-        return _check_text_reference(ref, lookup, search)
+        return _check_text_reference(ref, lookup, search, source_texts)
     if ref.kind == "url" and not web:
         return Finding(ref, status="unchecked")
     if ref.kind == "url":
         page_http = getattr(lookup, "web_http", getattr(lookup, "http", None))
-        result = check_page(ref, page_http)
+        result = check_page(ref, page_http, source_texts=source_texts)
         status = {"alive": "ok", "dead": "warning", "blocked": "unchecked", "failed": "unchecked"}[
             result.state
         ]
         if result.state == "alive" and any(ok is False for _, ok in result.quotes):
             status = "warning"
-        return Finding(ref, status=status, web=result)
+        error = result.detail if result.state == "failed" else None
+        return Finding(ref, status=status, web=result, error=error)
     if ref.kind not in ("doi", "pmid", "arxiv"):
         if verifiers is not None:
             from .verifiers import VerifierContext
@@ -192,7 +231,7 @@ def _check_source_reference(
         return Finding(ref, status="unchecked", error=str(e))
     if record is None:
         return Finding(ref, status="error", exists=False)
-    return _compare(Finding(ref, status="ok", exists=True, record=record), lookup)
+    return _compare(Finding(ref, status="ok", exists=True, record=record), lookup, source_texts)
 
 
 def _check_xerj_reference(ref: Reference, lookup: Lookup) -> Finding:
@@ -273,7 +312,9 @@ def _check_xerj_reference(ref: Reference, lookup: Lookup) -> Finding:
     return Finding(ref, status=XERJ_STATUS_MAP[result.state], exists=True, xerj=result)
 
 
-def _check_text_reference(ref: Reference, lookup: Lookup, search: bool) -> Finding:
+def _check_text_reference(
+    ref: Reference, lookup: Lookup, search: bool, source_texts: SourceTextCache
+) -> Finding:
     if CJK.search(ref.title or ref.context):
         return Finding(ref, status="unchecked", note="cjk")
     if not search:
@@ -299,13 +340,46 @@ def _check_text_reference(ref: Reference, lookup: Lookup, search: bool) -> Findi
     except LookupFailed:
         pass  # the search result already has the title and year
     f = Finding(ref, status="ok", exists=True, record=full or record, found_via=via)
-    return _compare(f, lookup)
+    return _compare(f, lookup, source_texts)
 
 
-def _compare(f: Finding, lookup: Lookup | None = None) -> Finding:
-    ref, record = f.ref, f.record
-    f.title_match = compare_titles(ref.title, record.title)
+def _fold_title_span(s: str) -> str:
+    folded = unicodedata.normalize("NFKC", s).translate(_TITLE_PUNCT)
+    return re.sub(r"\s+", " ", folded).strip().casefold()
+
+
+def _complete_title(ref: Reference, registered: str | None, *, retracted: bool = False) -> Reference:
+    """Extend a title cut at a period only if the complete title is present at that exact position."""
+    if not ref.title or not registered:
+        return ref
+    match = TITLE_RE.search(ref.context)
+    if not match or match[1] != ref.title:
+        return ref
+    candidates = [registered]
+    if retracted:
+        stripped = _RETRACTED_PREFIX.sub("", registered).strip()
+        if stripped and stripped != registered:
+            candidates.append(stripped)
+    prefix = _fold_title_span(ref.title) + ". "
+    start = match.start(1)
+    for cand in candidates:
+        target = _fold_title_span(cand.removesuffix("."))
+        if not target.startswith(prefix):
+            continue
+        for end in range(match.end(1), len(ref.context) + 1):
+            if end < len(ref.context) and ref.context[end] not in ".,:;。":
+                continue
+            written = ref.context[start:end]
+            if _fold_title_span(written) == target:
+                return replace(ref, title=written)
+    return ref
+
+
+def _compare(f: Finding, lookup: Lookup | None, source_texts: SourceTextCache) -> Finding:
+    record = f.record
     f.retracted = bool(record.retracted)
+    ref = f.ref = _complete_title(f.ref, record.title, retracted=f.retracted)
+    f.title_match = compare_titles(ref.title, record.title)
     if f.retracted and record.title and f.title_match in ("partial", "mismatch"):
         # Publishers prepend "RETRACTED: " to the registered title after retraction.
         cleaned_title = _RETRACTED_PREFIX.sub("", record.title).strip()
@@ -316,7 +390,7 @@ def _compare(f: Finding, lookup: Lookup | None = None) -> Finding:
         # Papers have online, print and issue years; any of them, give or take one, is fine.
         f.year_match = any(abs(ref.year - y) <= 1 for y in years)
     f.author_match = compare_authors(ref.authors, record.authors)
-    _registry_quotes(f, record, lookup)
+    _registry_quotes(f, record, lookup, source_texts)
     f.evidence = (
         evidence_level(record.pub_types, record.humans, record.animals)
         if record.source == "pubmed"
@@ -559,6 +633,7 @@ def check_documents(
 
         verifiers.prefetch(all_refs, VerifierContext(web=web, search=search))
 
+    source_texts = SourceTextCache()
     with ThreadPoolExecutor(max_workers=lookup.workers) as pool:
         flat_findings = list(
             pool.map(
@@ -569,6 +644,7 @@ def check_documents(
                     search,
                     corpus_verifier=corpus_verifier,
                     verifiers=verifiers,
+                    source_texts=source_texts,
                 ),
                 all_refs,
             )

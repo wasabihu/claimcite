@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import re
+import sys
+import threading
 import unicodedata
+from concurrent.futures import Future
 from difflib import SequenceMatcher
 from itertools import islice
 
@@ -30,19 +33,41 @@ def words(s: str) -> str:
 # Only unspaced commas or consistent groups of three digits are thousands
 # separators. "19, 114", "0,125" and "19 2024" must stay separate.
 _NUMBER = re.compile(
-    r"(?:[<>≤≥≠≪≫≈] *)?(?:[-+±] *)?"
+    r"(?:[<>≤≥≠≪≫≈≃≅≲≳~∼] *)?(?:± *|(?<![\w%‰])(?<![\d%‰] )[-+] *)?"
     r"(?:(?:[1-9]\d{0,2}(?:(?:,\d{3})+|(?: \d{3})+)(?!\d)|\d+)(?:\.\d+)?|\.\d+)"
-    r"(?: *[%‰])?"
+    r"(?: *[%‰])?(?:[+-](?!\w| *[-+]? *\.?\d))?"
 )
-_QUOTE_TOKEN = re.compile(rf"({_NUMBER.pattern})|[^\W\d_]+|/")
+_QUOTE_TOKEN = re.compile(
+    rf"({_NUMBER.pattern})|[^\W\d_]+|/|(?<=\d) *: *(?=\d)|(?<=[\d%‰]) *- *(?=[-+±]? *\.?\d)"
+)
 _PREFIXED_UNIT = re.compile(r"[mM](?:g|m|[lL]|s|mol|A|W|Hz|Pa|J|V)")
+# Tokenization separates the apostrophe in "wasn't" into "wasn t".
+_NEGATION = (
+    r"\b(?:no|not|non|never|neither|nor|without|cannot|"
+    r"(?:is|are|was|were|do|does|did|has|have|had|ca|could|wo|would|should|must|need|might)n t)\b"
+)
+_IN_GAP = re.compile(_NEGATION)
+# Normalization leaves a space before a word, but a number starts with "|".
+_BEFORE_QUOTE = re.compile(_NEGATION + r" ?$")
+_NEGATION_WINDOW = len("shouldn t ")
 
 
 _LOOKAROUND = 16
 
 
 def is_number(s: str) -> bool:
-    return bool(_NUMBER.fullmatch(_typography(s)))
+    value = _typography(s)
+    return bool(_NUMBER.fullmatch(value) or re.fullmatch(r"\d+ *: *\d+", value))
+
+
+def _word_letter(ch: str) -> bool:
+    # Latin, Greek and Cyrillic use word spacing. A Chinese quote can start
+    # or finish inside an unspaced sentence.
+    return ch <= "\u052f" and ch.isalpha()
+
+
+def _splits_word(text: str, pos: int) -> bool:
+    return 0 < pos < len(text) and _word_letter(text[pos - 1]) and _word_letter(text[pos])
 
 
 def _splits_number(text: str, pos: int, before: str = "", after: str = "") -> bool:
@@ -63,21 +88,28 @@ def _splits_number(text: str, pos: int, before: str = "", after: str = "") -> bo
     return any(m.start() < len(a) < m.end() for m in _NUMBER.finditer(a + b))
 
 
-def literal_excerpt(needle: str, text: str, before: str = "", after: str = "") -> str | None:
+def literal_excerpt(
+    needle: str, text: str, before: str = "", after: str = "", *, whole_words: bool = False
+) -> str | None:
     """Outside context may veto a partial number but cannot supply a match."""
     if not needle:
         return None
     start = text.find(needle)
     while start >= 0:
         end = start + len(needle)
-        if not _splits_number(text, start, before, after) and not _splits_number(text, end, before, after):
+        split = whole_words and (_splits_word(text, start) or _splits_word(text, end))
+        if (
+            not split
+            and not _splits_number(text, start, before, after)
+            and not _splits_number(text, end, before, after)
+        ):
             return short_excerpt(text[start:end])
         start = text.find(needle, start + 1)
     return None
 
 
 def letters(s: str) -> str:
-    """Ignore typographic spacing and punctuation, preserving numeric tokens."""
+    """Normalize typography while keeping word boundaries, ratios and numeric tokens."""
     text = _typography(s).replace("<=", "≤").replace(">=", "≥").replace("!=", "≠")
     parts = []
     number_end = -1
@@ -85,33 +117,96 @@ def letters(s: str) -> str:
         if m[1]:
             parts.append("|" + m[1].replace(" ", "").replace(",", "") + "|")
             number_end = m.end()
-        elif number_end >= 0 and m.start() <= number_end + 1 and _PREFIXED_UNIT.fullmatch(m[0]):
-            # Preserve milli vs mega without making surrounding prose case sensitive.
-            parts.append(m[0][0] + m[0][1:].lower())
         else:
-            parts.append(m[0].lower())
+            token = m[0].strip()
+            if parts and _word_letter(parts[-1][-1]) and _word_letter(token[0]):
+                parts.append(" ")
+            if number_end >= 0 and m.start() <= number_end + 1 and _PREFIXED_UNIT.fullmatch(token):
+                # Preserve milli vs mega without making surrounding prose case sensitive.
+                parts.append(token[0] + token[1:].lower())
+            else:
+                parts.append(token.lower())
     return "".join(parts).strip("/")
 
 
-def quote_found(quote: str, haystack: str | None) -> bool | None:
+class SourceTextCache:
+    """Reuse only normalized source strings within a single document batch."""
+
+    def __init__(self, max_bytes: int = 8 * 1024 * 1024):
+        self._remaining = max_bytes
+        self._ready: dict[str, str] = {}
+        self._pending: dict[str, Future[str]] = {}
+        self._lock = threading.Lock()
+
+    def normalize(self, source: str) -> str:
+        if len(source) < 512:
+            return letters(source)
+        # Account for the original key as well as its normalized value. Never
+        # truncate evidence to meet the budget. Uncached text uses the same matcher.
+        size = sys.getsizeof(source, len(source) * 4)
+        with self._lock:
+            if source in self._ready:
+                return self._ready[source]
+            pending = self._pending.get(source)
+            owner = pending is None and size <= self._remaining
+            if owner:
+                pending = self._pending[source] = Future()
+        if pending is None:
+            return letters(source)
+        if not owner:
+            return pending.result()
+        try:
+            value = letters(source)
+            size += sys.getsizeof(value, len(value) * 4)
+            with self._lock:
+                if size <= self._remaining:
+                    self._ready[source] = value
+                    self._remaining -= size
+        except BaseException as exc:
+            pending.set_exception(exc)
+            raise
+        else:
+            pending.set_result(value)
+            return value
+        finally:
+            with self._lock:
+                del self._pending[source]
+
+
+def quote_found(quote: str, haystack: str | None, *, cache: SourceTextCache | None = None) -> bool | None:
     """True/False when we could look, None when there was nothing to look in.
 
     A quote with Chinese in it cannot be found word for word in a text with no Chinese: it is a
     translation or paraphrase, so the answer is None, not False.
     """
+    return match_quote(quote, haystack, cache=cache)[0]
+
+
+def match_quote(
+    quote: str, haystack: str | None, *, cache: SourceTextCache | None = None
+) -> tuple[bool | None, str | None]:
+    """Return a literal match and any context advisory for the same occurrence."""
     if not haystack or (CJK.search(quote) and not CJK.search(haystack)):
-        return None
-    hay = letters(haystack)
+        return None, None
+    hay = cache.normalize(haystack) if cache is not None else letters(haystack)
     # Omitted material may separate fragments, but cannot reverse or reuse them.
     cursor = 0
+    advisory = None
     for part in map(letters, ELLIPSIS.split(quote)):
         if not part:
             continue
         start = hay.find(part, cursor)
+        while start >= 0 and (_splits_word(hay, start) or _splits_word(hay, start + len(part))):
+            start = hay.find(part, start + 1)
         if start < 0:
-            return False
+            return False, None
+        if cursor:
+            if _IN_GAP.search(hay, cursor, start):
+                advisory = "negation_context"
+        elif _BEFORE_QUOTE.search(hay, max(0, start - _NEGATION_WINDOW), start):
+            advisory = "negation_context"
         cursor = start + len(part)
-    return True if cursor else None
+    return (True if cursor else None), advisory
 
 
 def short_excerpt(raw: str, omitted: bool = False) -> str:
@@ -125,15 +220,15 @@ def short_excerpt(raw: str, omitted: bool = False) -> str:
     return out[:end].rstrip() + "…"
 
 
-def quote_excerpt(quote: str, haystack: str) -> str | None:
+def quote_excerpt(quote: str, haystack: str, *, cache: SourceTextCache | None = None) -> str | None:
     """Return only the source's matched text, never unquoted context or a paraphrase."""
     parts = ELLIPSIS.split(quote)
     first = next((p.strip() for p in parts if letters(p)), "")
     if not first or not haystack:
         return None
-    if len(parts) > 1 and not quote_found(quote, haystack):
+    if len(parts) > 1 and not quote_found(quote, haystack, cache=cache):
         return None
-    if (exact := literal_excerpt(first, haystack)) is not None:
+    if (exact := literal_excerpt(first, haystack, whole_words=True)) is not None:
         return short_excerpt(first, omitted=True) if len(parts) > 1 else exact
     # Recover offsets only for length-preserving normalization. A rejected
     # numeric suffix must not hide a later, correctly formatted occurrence.
@@ -150,7 +245,9 @@ def quote_excerpt(quote: str, haystack: str) -> str | None:
         start = next(positions, -1)
         end = max(positions, default=start) + 1
         prev = hit.end()
-        if start < 0 or _splits_number(haystack, start) or _splits_number(haystack, end):
+        if start < 0 or _splits_word(haystack, start) or _splits_word(haystack, end):
+            continue
+        if _splits_number(haystack, start) or _splits_number(haystack, end):
             continue
         raw = haystack[start:end]
         if letters(raw) == letters(first):

@@ -14,13 +14,59 @@ from urllib.robotparser import RobotFileParser
 
 from .models import Reference, WebResult
 from .net import USER_AGENT, NotFound, polite
-from .text import quote_excerpt, quote_found
+from .text import SourceTextCache, match_quote, quote_excerpt
 
 
 class _TextExtractor(HTMLParser):
     """Collect visible text, skipping script/style/noscript/template bodies."""
 
     _SKIP: ClassVar[set[str]] = {"script", "style", "noscript", "template"}
+    _BLOCK: ClassVar[set[str]] = {
+        "address",
+        "article",
+        "aside",
+        "blockquote",
+        "br",
+        "caption",
+        "dd",
+        "details",
+        "dialog",
+        "div",
+        "dl",
+        "dt",
+        "fieldset",
+        "figcaption",
+        "figure",
+        "footer",
+        "form",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "header",
+        "hgroup",
+        "hr",
+        "li",
+        "main",
+        "nav",
+        "ol",
+        "option",
+        "p",
+        "pre",
+        "section",
+        "summary",
+        "table",
+        "tbody",
+        "td",
+        "tfoot",
+        "th",
+        "thead",
+        "title",
+        "tr",
+        "ul",
+    }
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -28,19 +74,25 @@ class _TextExtractor(HTMLParser):
         self._depth = 0
 
     def handle_starttag(self, tag, attrs):
-        if tag.lower() in self._SKIP:
+        low = tag.lower()
+        if low in self._SKIP:
             self._depth += 1
+        elif not self._depth and low in self._BLOCK:
+            self.parts.append(" ")
 
     def handle_endtag(self, tag):
-        if tag.lower() in self._SKIP and self._depth:
+        low = tag.lower()
+        if low in self._SKIP and self._depth:
             self._depth -= 1
+        elif not self._depth and low in self._BLOCK:
+            self.parts.append(" ")
 
     def handle_data(self, data):
         if not self._depth:
             self.parts.append(data)
 
     def text(self) -> str:
-        return " ".join(" ".join(self.parts).split())
+        return " ".join("".join(self.parts).split())
 
 
 def _robots_url(url: str) -> str:
@@ -68,7 +120,9 @@ def _is_binary(body: str) -> bool:
     return head.startswith("%PDF-") or "\x00" in head
 
 
-def check_page(ref: Reference, http: Callable[[str], str]) -> WebResult:
+def check_page(
+    ref: Reference, http: Callable[[str], str], *, source_texts: SourceTextCache | None = None
+) -> WebResult:
     unknown = [(q, None) for q in ref.quotes]
     polite(urlparse(ref.id).netloc)
     if not _robots_allows(ref.id, http):
@@ -89,6 +143,14 @@ def check_page(ref: Reference, http: Callable[[str], str]) -> WebResult:
         page_text = parser.text()
     except Exception:  # noqa: BLE001 - malformed HTML: fall back to the raw text
         page_text = body
-    quotes = [(q, quote_found(q, page_text)) for q in ref.quotes]
-    excerpts = {q: s for q, matched in quotes if matched and (s := quote_excerpt(q, page_text))}
-    return WebResult(state="alive", quotes=quotes, excerpts=excerpts)
+    quotes = []
+    advisories = {}
+    for q in ref.quotes:
+        found, hint = match_quote(q, page_text, cache=source_texts)
+        quotes.append((q, found))
+        if hint:
+            advisories[q] = hint
+    excerpts = {
+        q: s for q, matched in quotes if matched and (s := quote_excerpt(q, page_text, cache=source_texts))
+    }
+    return WebResult(state="alive", quotes=quotes, excerpts=excerpts, advisories=advisories)

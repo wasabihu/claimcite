@@ -187,7 +187,14 @@ def verify_bundle_data(
                     errors.append(f"unsafe document path in bundle: {raw_path!r}")
                     continue
                 p = Path(raw_path)
-                cand = p if p.is_absolute() else (root_base / p)
+                if p.is_absolute():
+                    cand = p
+                else:
+                    cand = root_base / p
+                    if base_dir is not None and not cand.exists() and not cand.is_symlink():
+                        cwd_cand = Path.cwd().resolve() / p
+                        if cwd_cand.exists() or cwd_cand.is_symlink():
+                            cand = cwd_cand
                 try:
                     resolved = cand.resolve(strict=False)
                 except (OSError, RuntimeError, ValueError):

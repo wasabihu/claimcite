@@ -21,3 +21,18 @@ It exits `0` only when all 30 cases match their expected verification status (`o
 | `error` | 9 | Fake DOI, fake PMID, fake arXiv ID, swapped/mismatched title, retracted paper via PubMed, retracted paper via Crossref, retracted BibTeX entry, dangling body citation marker (`[2]`), uncited footnote entry (`[^1]`) |
 
 Contributions adding additional recorded real-world fixtures and labelled edge cases are welcome!
+
+## Full-text performance
+
+Run `uv run python benchmarks/performance.py` for seven timed trials per case. The script builds Markdown inputs from 50 distinct passages in the recorded PMC11098530 article. It replays the PubMed and PMC XML locally. Cases include a single quote, many different quotes, ten deliberate mismatches among 50 quotes, 50 documents sharing one source, and 1,000 repetitions of the same quote.
+
+To compare the working tree with v0.10.0, use the same script, fixtures and Python interpreter for both. Run from the repository root with the project's local environment available.
+
+```bash
+base=$(mktemp -d)
+git archive v0.10.0 src | tar -x -C "$base"
+PYTHONPATH="$base/src" .venv/bin/python -B benchmarks/performance.py > "$base/baseline.json"
+PYTHONPATH=src .venv/bin/python -B benchmarks/performance.py --baseline "$base/baseline.json"
+```
+
+Each trial includes document checking and JSON formatting. Interpreter startup, input generation and network latency are excluded. The script checks request counts, quote coverage, lines, matches, sources and excerpts. It rejects changes to the full report across trials or against the supplied baseline. Compare medians on the same machine. Timings vary by workload and do not predict end-to-end network speed.
