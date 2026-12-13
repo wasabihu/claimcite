@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Online BibTeX (.bib) Reference Verifier | claimcite</title>
+  <meta name="description" content="Verify BibTeX (.bib) entries online or via CLI. Catch nonexistent DOIs, wrong arXiv IDs, swapped authors, mismatched titles, and retracted papers with an O(n) parser.">
+  <link rel="canonical" href="https://claimcite.org/tools/bibtex-verifier/">
+  <meta property="og:title" content="Online BibTeX (.bib) Reference Verifier | claimcite">
+  <meta property="og:description" content="Verify BibTeX (.bib) entries online or via CLI. Catch nonexistent DOIs, wrong arXiv IDs, swapped authors, mismatched titles, and retracted papers with an O(n) parser.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://claimcite.org/tools/bibtex-verifier/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Online BibTeX (.bib) Reference Verifier | claimcite">
+  <meta name="twitter:description" content="Verify BibTeX (.bib) entries online or via CLI. Catch nonexistent DOIs, wrong arXiv IDs, swapped authors, mismatched titles, and retracted papers with an O(n) parser.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Online BibTeX (.bib) Reference Verifier",
+  "applicationCategory": "ReferenceApplication",
+  "operatingSystem": "Web, macOS, Linux, Windows",
+  "softwareVersion": "0.11.0",
+  "url": "https://claimcite.org/tools/bibtex-verifier/",
+  "description": "Verify BibTeX (.bib) entries online or via CLI. Catch nonexistent DOIs, wrong arXiv IDs, swapped authors, mismatched titles, and retracted papers with an O(n) parser.",
+  "license": "https://opensource.org/license/mit",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://claimcite.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Tools",
+      "item": "https://claimcite.org/tools/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "BibTeX Verifier",
+      "item": "https://claimcite.org/tools/bibtex-verifier/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav-bar">
+      <a class="brand" href="../../">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5.5H15.5M4 10.5H12.5M4 15.5H10" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><path d="M12.5 16.2L15.4 19L20.5 12.5" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>claimcite</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="../../">Checker</a>
+        <a href="../../tools/" aria-current="page">Tools</a>
+        <a href="../../methodology/" class="hide-xs">Methodology</a>
+        <a href="../../compare/" class="hide-xs">Compare</a>
+        <a href="../../pricing/">Pricing</a>
+        <a href="https://github.com/wasabihu/claimcite" target="_blank" rel="noopener" class="hide-xs">GitHub</a>
+        <button class="theme-switch" id="themeToggle" type="button" aria-label="Toggle color theme">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.5V5M12 19V21.5M4.9 4.9L6.7 6.7M17.3 17.3L19.1 19.1M2.5 12H5M19 12H21.5M4.9 19.1L6.7 17.3M17.3 6.7L19.1 4.9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span id="themeLabel">Dark</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <ol><li><a href="../../">Home</a></li><li><a href="../../tools/">Tools</a></li><li aria-current="page">BibTeX Verifier</li></ol>
+    </nav>
+    <div class="editorial-hero">
+      <div class="editorial-hero-copy">
+        <h1>Verify BibTeX files for fake DOIs, author drift, and retractions</h1>
+        <p>Paste or upload a .bib bibliography to validate every DOI, arXiv eprint, and PMID against Crossref, OpenAlex, and PubMed using a linear-time BibTeX scanner.</p>
+        <div class="editorial-hero-cta">
+          <a class="btn btn-primary" href="../../?preset=bibtex#workbench">Verify sample BibTeX file in workbench</a>
+          <span class="cta-caption">Parses nested LaTeX braces, diacritics, @comment blocks, and arXiv eprints in O(n) time.</span>
+        </div>
+      </div>
+      <aside class="specimen-sheet" aria-label="BibTeX entry audit (@article keys)">
+        <div class="specimen-head">
+          <span class="specimen-title">BibTeX entry audit (@article keys)</span>
+          <span class="specimen-source">Linear-time O(n) parser</span>
+        </div>
+        <div class="specimen-body">
+        <div class="specimen-entry is-ok">
+          <div class="specimen-verdict">Verified · @article{vaswani2017}</div>
+          <div class="specimen-claim">title = {{Attention Is All You Need}}, eprint = {1706.03762}</div>
+          <div class="specimen-detail"><strong>Parsing:</strong> Unwraps nested braces cleanly and maps eprint to DataCite arXiv DOI</div><div class="specimen-detail"><strong>Registry:</strong> Authors Vaswani, Shazeer and year 2017 confirmed</div>
+        </div>
+        <div class="specimen-entry is-warn">
+          <div class="specimen-verdict">Author mismatch · @article{swapped_author}</div>
+          <div class="specimen-claim">author = {Smith, John}, doi = {10.1007/s10654-019-00524-3}</div>
+          <div class="specimen-detail"><strong>BibTeX:</strong> Smith, John</div><div class="specimen-detail"><strong>Registry:</strong> Kim, Je, Giovannucci (Crossref)</div>
+        </div>
+        <div class="specimen-entry is-err">
+          <div class="specimen-verdict">Retracted · @article{wakefield1998}</div>
+          <div class="specimen-claim">doi = {10.1016/s0140-6736(97)11096-0}</div>
+          <div class="specimen-detail"><strong>Status:</strong> Flagged as retracted before LaTeX compilation ships</div>
+        </div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="section section-first">
+      <h2>Built for real-world academic .bib files</h2>
+      <p>Researchers frequently assemble .bib files from Google Scholar exports, publisher downloads, coauthor commits, and AI writing assistants. A single broken DOI, truncated title, or swapped first author can survive LaTeX compilation without a single compiler warning.</p>
+      <p>claimcite includes a hand-written linear-time O(n) BibTeX scanner that handles nested braces, LaTeX diacritics, @comment blocks, @string macros, and arXiv eprint fields without catastrophic regex backtracking.</p>
+    </section>
+    <section class="section">
+      <h2>What the BibTeX verifier checks</h2>
+      <div class="split-2">
+        <div class="feature-item">
+          <h3>Identifier existence across DOI, arXiv, and PMID</h3>
+          <p>Extracts doi, eprint (mapped to DataCite 10.48550/arXiv.* in the browser or arXiv Atom API in CLI), and pmid fields while preserving exact entry keys and line numbers.</p>
+        </div>
+        <div class="feature-item">
+          <h3>Title and author consistency</h3>
+          <p>Unwraps double-braced LaTeX titles such as {{Attention Is All You Need}} and compares cleaned author surnames against official registry records.</p>
+        </div>
+        <div class="feature-item">
+          <h3>Publication year and retraction screening</h3>
+          <p>Allows a one-year print vs online publication window while flagging larger year discrepancies and any retracted study.</p>
+        </div>
+        <div class="feature-item">
+          <h3>LaTeX .tex cross-checking in the CLI</h3>
+          <p>Run claimcite check paper.tex locally to follow safe relative \bibliography and \addbibresource links, catching dangling \cite keys and uncited entries while blocking path traversal.</p>
+        </div>
+      </div>
+    </section>
+    <section class="section">
+      <h2>Plug directly into Overleaf exports, pre-commit, or CI</h2>
+      <p>Export references.bib from Overleaf or Zotero and upload it to the browser checker for a fast spot audit, or add the official pre-commit hook to verify every commit to your manuscript repository automatically.</p>
+    </section>
+
+    <section class="section">
+      <h2>Example input verified by this workflow</h2>
+      <div class="code-block">
+        <div class="code-head">
+          <span>Sample BibTeX snippet checked by claimcite</span>
+          <button class="copy-btn" data-copy="@article{vaswani2017,
+  author = {Vaswani, Ashish and Shazeer, Noam},
+  title = {{Attention Is All You Need}},
+  year = {2017},
+  eprint = {1706.03762},
+  archivePrefix = {arXiv}
+}" type="button">Copy</button>
+        </div>
+        <pre><code>@article{vaswani2017,
+  author = {Vaswani, Ashish and Shazeer, Noam},
+  title = {{Attention Is All You Need}},
+  year = {2017},
+  eprint = {1706.03762},
+  archivePrefix = {arXiv}
+}</code></pre>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Related verification guides</h2>
+      <ul>
+        <li><a href="../../tools/doi-checker/">DOI Checker</a></li>
+        <li><a href="../../tools/retracted-paper-checker/">Retracted Paper Checker</a></li>
+        <li><a href="../../pricing/">Free vs Pro Batch Verification</a></li>
+      </ul>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <div class="footer-brand">claimcite</div>
+          <p>Deterministic, zero-LLM citation verification for researchers, students, editors, journalists, and AI workflows.</p>
+        </div>
+        <div class="footer-col">
+          <h3>Verification tools</h3>
+          <ul class="footer-links">
+            <li><a href="../../">Live Citation Checker</a></li>
+            <li><a href="../../tools/doi-checker/">DOI Checker</a></li>
+            <li><a href="../../tools/chatgpt-citation-checker/">ChatGPT Citation Checker</a></li>
+            <li><a href="../../tools/retracted-paper-checker/">Retracted Paper Checker</a></li>
+            <li><a href="../../tools/bibtex-verifier/">BibTeX Verifier</a></li>
+            <li><a href="../../tools/quote-verifier/">Quote Verifier</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Trust and comparisons</h3>
+          <ul class="footer-links">
+            <li><a href="../../methodology/">Verification Methodology</a></li>
+            <li><a href="../../pricing/">Pricing and Pro Roadmap</a></li>
+            <li><a href="../../compare/claimcite-vs-scite/">claimcite vs Scite</a></li>
+            <li><a href="../../compare/claimcite-vs-zotero/">claimcite vs Zotero</a></li>
+            <li><a href="../../llms.txt">llms.txt</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Open source</h3>
+          <ul class="footer-links">
+            <li><a href="https://github.com/wasabihu/claimcite" target="_blank" rel="noopener">GitHub Repository</a></li>
+            <li><a href="https://pypi.org/project/claimcite/" target="_blank" rel="noopener">PyPI Package (v0.11.0)</a></li>
+            <li><a href="https://github.com/wasabihu/claimcite/blob/main/benchmarks/README.md" target="_blank" rel="noopener">Offline Benchmark (30/30)</a></li>
+            <li><a href="https://github.com/wasabihu/claimcite/blob/main/SECURITY.md" target="_blank" rel="noopener">Security Policy</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>claimcite v0.11.0 · MIT License</span>
+        <div class="footer-meta-right">
+          <span>Zero backend storage · Direct queries to doi.org, Crossref, OpenAlex, and PubMed</span>
+          
+        </div>
+      </div>
+    </div>
+  </footer>
+  <script src="../../assets/site.js"></script>
+</body>
+</html>

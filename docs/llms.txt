@@ -1,0 +1,39 @@
+# claimcite
+
+> Deterministic, zero-LLM citation, DOI, retraction, BibTeX, and direct quote verification tool. Available as a zero-backend browser workbench, zero-dependency Python 3.10+ CLI, stdio MCP server, and GitHub Action (MIT license).
+
+claimcite verifies that every citation in a research paper, AI Deep Research report, article, or BibTeX file resolves in authoritative scholarly registries (doi.org, Crossref, OpenAlex, NCBI PubMed, arXiv, and open-access PMC / Europe PMC full text), matches the stated title, author surnames, and publication year, has not been retracted, and contains any verbatim quoted words.
+
+## Key Web Pages
+
+- [Live Browser Citation Checker](https://claimcite.org/): Zero-backend web workbench supporting text paste, .md/.txt/.bib file upload, and a 1-click sample AI report with 3 fabricated citations.
+- [Verification Methodology](https://claimcite.org/methodology/): Exact registry lookup pipeline, 4-state verdict model (OK, Warning, Error, Not checked), 30/30 recorded offline benchmark, and honest scope boundaries.
+- [Pricing and Pro Roadmap](https://claimcite.org/pricing/): Free MIT open-source browser checker, CLI, MCP server, and GitHub Action, plus upcoming Pro web batch DOCX/PDF uploads and signed audit certificates.
+
+## Focused Verification Tools
+
+- [DOI Checker and Metadata Verifier](https://claimcite.org/tools/doi-checker/): Validate DOIs and detect hijacked DOIs pointing to the wrong paper.
+- [ChatGPT and Deep Research Citation Checker](https://claimcite.org/tools/chatgpt-citation-checker/): Catch fabricated AI citations without using another LLM to guess.
+- [Retracted Paper Checker](https://claimcite.org/tools/retracted-paper-checker/): Screen bibliographies against PubMed, Crossref, and OpenAlex retraction records without false alarms on retraction notices.
+- [Online BibTeX Verifier](https://claimcite.org/tools/bibtex-verifier/): Linear-time O(n) BibTeX scanner for DOIs, arXiv eprints, PMIDs, authors, and years.
+- [Direct Quote Verifier](https://claimcite.org/tools/quote-verifier/): Verify verbatim quotes and numbers against abstracts and open-access full text with negation-context advisories.
+
+## Comparisons
+
+- [claimcite vs Scite](https://claimcite.org/compare/claimcite-vs-scite/): Free deterministic registry verification vs paid citation-context subscription.
+- [claimcite vs Zotero](https://claimcite.org/compare/claimcite-vs-zotero/): Reference library manager vs draft citation, DOI, and quote auditor.
+
+## Developer and AI Agent Quickstart
+
+- Install CLI: `uv tool install claimcite` or `pipx install claimcite`
+- Verify a draft: `claimcite check article.md`
+- PR incremental diff check: `claimcite check --diff origin/main`
+- stdio MCP server: `uvx claimcite mcp`
+- Source code and 30/30 benchmark: https://github.com/wasabihu/claimcite
+- Security policy and boundaries: https://github.com/wasabihu/claimcite/blob/main/SECURITY.md
+
+## Honest Scope Limits
+
+- claimcite does not evaluate scientific validity or verify unquoted paraphrases.
+- Network timeouts and unavailable sources are reported as `not checked`, never fabricated into false `error` verdicts.
+- Browser mode never uploads user text to a claimcite server and skips arbitrary web URLs to prevent SSRF.
