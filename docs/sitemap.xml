@@ -1,73 +1,73 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://claimcite.org/</loc>
+    <loc>https://claimcite.tidyuse.com/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://claimcite.org/methodology/</loc>
+    <loc>https://claimcite.tidyuse.com/methodology/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://claimcite.org/pricing/</loc>
+    <loc>https://claimcite.tidyuse.com/pricing/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://claimcite.org/tools/</loc>
+    <loc>https://claimcite.tidyuse.com/tools/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://claimcite.org/tools/doi-checker/</loc>
+    <loc>https://claimcite.tidyuse.com/tools/doi-checker/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://claimcite.org/tools/chatgpt-citation-checker/</loc>
+    <loc>https://claimcite.tidyuse.com/tools/chatgpt-citation-checker/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://claimcite.org/tools/retracted-paper-checker/</loc>
+    <loc>https://claimcite.tidyuse.com/tools/retracted-paper-checker/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://claimcite.org/tools/bibtex-verifier/</loc>
+    <loc>https://claimcite.tidyuse.com/tools/bibtex-verifier/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://claimcite.org/tools/quote-verifier/</loc>
+    <loc>https://claimcite.tidyuse.com/tools/quote-verifier/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://claimcite.org/compare/</loc>
+    <loc>https://claimcite.tidyuse.com/compare/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://claimcite.org/compare/claimcite-vs-scite/</loc>
+    <loc>https://claimcite.tidyuse.com/compare/claimcite-vs-scite/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://claimcite.org/compare/claimcite-vs-zotero/</loc>
+    <loc>https://claimcite.tidyuse.com/compare/claimcite-vs-zotero/</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>

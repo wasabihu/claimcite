@@ -137,6 +137,81 @@ def software_schema(origin: str, route: str, name: str, description: str) -> dic
     }
 
 
+def pricing_schema(origin: str) -> dict:
+    pricing_url = canonical_url(origin, "pricing/")
+    tiers = [
+        (
+            "claimcite Free Open Source",
+            "Browser citation workbench (15 citations per run), unlimited MIT Python CLI, stdio MCP server, and GitHub Action.",
+            "0",
+        ),
+        (
+            "claimcite 30-Day Thesis and Submission Pass",
+            "One-time manuscript pass for 50 to 500+ citations with formal PDF and JSON verification certificates.",
+            "19",
+        ),
+        (
+            "claimcite Lab and Editorial 5-Seat Pack",
+            "One-time 5-seat 90-day batch verification and archival audit receipts for labs, peer reviewers, and newsrooms.",
+            "49",
+        ),
+    ]
+    return {
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        "name": "claimcite Verification Plans and One-Time Passes",
+        "url": pricing_url,
+        "numberOfItems": len(tiers),
+        "itemListElement": [
+            {
+                "@type": "ListItem",
+                "position": idx + 1,
+                "item": {
+                    "@type": "Product",
+                    "name": name,
+                    "description": desc,
+                    "brand": {"@type": "Brand", "name": "claimcite"},
+                    "url": pricing_url,
+                    "offers": {
+                        "@type": "Offer",
+                        "price": price,
+                        "priceCurrency": "USD",
+                        "url": pricing_url,
+                        "availability": "https://schema.org/InStock",
+                    },
+                },
+            }
+            for idx, (name, desc, price) in enumerate(tiers)
+        ],
+    }
+
+
+def build_404(origin: str) -> str:
+    base = origin.rstrip("/")
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, follow">
+  <title>Page Not Found | claimcite</title>
+  <link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+  <main class="wrap" style="padding: 72px 0; max-width: 680px;">
+    <h1>404: Page not found</h1>
+    <p>This URL does not exist on claimcite. Return to the citation verification workbench or browse our focused checking tools below.</p>
+    <p style="display:flex; flex-wrap:wrap; gap:12px; margin-top:24px;">
+      <a class="btn btn-primary" href="{esc(base)}/">Open citation checker</a>
+      <a class="btn" href="{esc(base)}/tools/">Browse all tools</a>
+      <a class="btn" href="{esc(base)}/pricing/">View pricing</a>
+    </p>
+  </main>
+</body>
+</html>
+"""
+
+
 def article_schema(origin: str, route: str, headline: str, description: str) -> dict:
     return {
         "@context": "https://schema.org",
@@ -362,7 +437,7 @@ def build_homepage(origin: str) -> str:
     body_html = f"""  <main class="wrap">
     <div class="desk-opener">
       <div class="desk-opener-copy">
-        <h1><span data-en>Verify every citation before it ships</span><span data-zh>发稿与交审前，核查每一条引用的真实性</span></h1>
+        <h1 id="heroTitle" data-en-text="Verify every citation before it ships" data-zh-text="发稿与交审前，核查每一条引用的真实性">Verify every citation before it ships</h1>
         <p data-en>Paste text or upload Markdown and BibTeX to verify DOIs, retractions, and quotes directly against primary scholarly registries.</p>
         <p data-zh>粘贴文稿或上传 Markdown / BibTeX，直连 doi.org、Crossref、OpenAlex 与 PubMed 核验，零后端上传，零大模型猜测。</p>
       </div>
@@ -789,6 +864,11 @@ claimcite check --diff origin/main</code></pre>
           const next = lang() === "en" ? "zh" : "en";
           document.body.setAttribute("data-lang", next);
           el.langBtn.textContent = next === "en" ? "中文界面" : "English";
+          const h1 = document.getElementById("heroTitle");
+          if (h1) {
+            const txt = h1.getAttribute(next === "zh" ? "data-zh-text" : "data-en-text");
+            if (txt) h1.textContent = txt;
+          }
           updateThemeBtn();
           updateInputStats();
           renderResults();
@@ -2115,6 +2195,7 @@ def build_pricing(origin: str) -> str:
     crumbs = [("Home", ""), ("Pricing", route)]
     schemas = [
         article_schema(origin, route, "claimcite Pricing: Free Open Source, $19 Thesis Pass & $49 Team Pack", description),
+        pricing_schema(origin),
         breadcrumb_schema(origin, crumbs),
     ]
     specimen = {
@@ -2638,7 +2719,14 @@ claimcite verifies that every citation in a research paper, AI Deep Research rep
 
 - [Live Browser Citation Checker]({base}/): Zero-backend web workbench supporting text paste, .md/.txt/.bib file upload, and a 1-click sample AI report with 3 fabricated citations.
 - [Verification Methodology]({base}/methodology/): Exact registry lookup pipeline, 4-state verdict model (OK, Warning, Error, Not checked), 30/30 recorded offline benchmark, and honest scope boundaries.
-- [Pricing and Pro Roadmap]({base}/pricing/): Free MIT open-source browser checker, CLI, MCP server, and GitHub Action, plus upcoming Pro web batch DOCX/PDF uploads and signed audit certificates.
+- [Pricing and One-Time Passes]({base}/pricing/): Free MIT open-source browser checker ($0 forever), pay-per-use Apify Cloud Actor ($0.005/event), $19 one-time 30-Day Thesis & Submission Pass, and $49 one-time 5-Seat Lab & Editorial Pack (90 days, zero subscriptions).
+
+## Pricing Summary
+
+- Free Open Source: $0 forever (browser workbench up to 15 citations/run, unlimited MIT Python CLI, stdio MCP server, and GitHub Action)
+- Apify Cloud Pay-Per-Use Actor: $0.005 per event (turnkey cloud batch runs, zero subscription)
+- 30-Day Thesis & Submission Pass: $19 USD one-time payment (50-500+ citations, formal PDF & JSON verification certificates, 14-day refund policy)
+- Lab & Editorial 5-Seat Pack: $49 USD one-time payment (5 seats for 90 days, archival audit receipts, tax invoice via Creem)
 
 ## Focused Verification Tools
 
@@ -2845,6 +2933,7 @@ def build_all(origin: str, check: bool = False, out_dir: Path = DOCS_DIR) -> int
     write_output(out_dir / "sitemap.xml", build_sitemap(origin, sitemap_routes))
     write_output(out_dir / "robots.txt", build_robots(origin))
     write_output(out_dir / "llms.txt", build_llms_txt(origin))
+    write_output(out_dir / "404.html", build_404(origin))
     write_output(out_dir / f"{INDEXNOW_KEY}.txt", f"{INDEXNOW_KEY}\n")
 
     print(

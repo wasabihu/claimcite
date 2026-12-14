@@ -43,12 +43,23 @@ def test_generated_site_files_and_validation():
         "sitemap.xml",
         "robots.txt",
         "llms.txt",
+        "404.html",
         "assets/site.css",
         "assets/site.js",
         "assets/og-claimcite.png",
         "76f86c8f8fe24344a270fc99649d5f3b.txt",
     ):
         assert (DOCS_DIR / extra).exists(), f"Missing static asset: {extra}"
+
+    not_found_html = (DOCS_DIR / "404.html").read_text(encoding="utf-8")
+    assert 'content="noindex, follow"' in not_found_html
+    pricing_html = (DOCS_DIR / "pricing" / "index.html").read_text(encoding="utf-8")
+    assert '"@type": "Product"' in pricing_html
+    llms_text = (DOCS_DIR / "llms.txt").read_text(encoding="utf-8")
+    assert "$19" in llms_text and "$49" in llms_text
+    index_html = (DOCS_DIR / "index.html").read_text(encoding="utf-8")
+    h1_match = re.search(r"<h1[^>]*>(.*?)</h1>", index_html, re.IGNORECASE | re.DOTALL)
+    assert h1_match and h1_match.group(1).strip() == "Verify every citation before it ships"
 
     errors = mod.validate_site(DOCS_DIR, pages)
     assert errors == [], f"Site validation failed: {errors}"

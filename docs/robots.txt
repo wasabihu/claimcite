@@ -3,7 +3,7 @@ Allow: /
 Allow: /llms.txt
 Content-Signal: search=yes, ai-input=yes, ai-train=yes
 
-Sitemap: https://claimcite.org/sitemap.xml
+Sitemap: https://claimcite.tidyuse.com/sitemap.xml
 
 User-agent: CCBot
 Allow: /

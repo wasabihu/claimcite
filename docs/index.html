@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>claimcite | Free Citation, DOI, Retraction &amp; Quote Checker</title>
   <meta name="description" content="Verify DOIs, PMIDs, arXiv papers, BibTeX entries, and direct quotes directly in your browser against Crossref, OpenAlex, and PubMed. Free, zero LLM.">
-  <link rel="canonical" href="https://claimcite.org/">
+  <link rel="canonical" href="https://claimcite.tidyuse.com/">
   <meta property="og:title" content="claimcite | Free Citation, DOI, Retraction &amp; Quote Checker">
   <meta property="og:description" content="Verify DOIs, PMIDs, arXiv papers, BibTeX entries, and direct quotes directly in your browser against Crossref, OpenAlex, and PubMed. Free, zero LLM.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://claimcite.org/">
-  <meta property="og:image" content="https://claimcite.org/assets/og-claimcite.png">
+  <meta property="og:url" content="https://claimcite.tidyuse.com/">
+  <meta property="og:image" content="https://claimcite.tidyuse.com/assets/og-claimcite.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="claimcite deterministic citation, DOI, retraction, and quote verification workbench">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="claimcite | Free Citation, DOI, Retraction &amp; Quote Checker">
   <meta name="twitter:description" content="Verify DOIs, PMIDs, arXiv papers, BibTeX entries, and direct quotes directly in your browser against Crossref, OpenAlex, and PubMed. Free, zero LLM.">
-  <meta name="twitter:image" content="https://claimcite.org/assets/og-claimcite.png">
+  <meta name="twitter:image" content="https://claimcite.tidyuse.com/assets/og-claimcite.png">
   <link rel="stylesheet" href="assets/site.css">
   <script type="application/ld+json">
 {
@@ -27,7 +27,7 @@
   "applicationCategory": "ReferenceApplication",
   "operatingSystem": "Web, macOS, Linux, Windows",
   "softwareVersion": "0.11.0",
-  "url": "https://claimcite.org/",
+  "url": "https://claimcite.tidyuse.com/",
   "description": "Verify DOIs, PMIDs, arXiv papers, BibTeX entries, and direct quotes directly in your browser against Crossref, OpenAlex, and PubMed. Free, zero LLM.",
   "license": "https://opensource.org/license/mit",
   "offers": {
@@ -62,7 +62,7 @@
   <main class="wrap">
     <div class="desk-opener">
       <div class="desk-opener-copy">
-        <h1><span data-en>Verify every citation before it ships</span><span data-zh>发稿与交审前，核查每一条引用的真实性</span></h1>
+        <h1 id="heroTitle" data-en-text="Verify every citation before it ships" data-zh-text="发稿与交审前，核查每一条引用的真实性">Verify every citation before it ships</h1>
         <p data-en>Paste text or upload Markdown and BibTeX to verify DOIs, retractions, and quotes directly against primary scholarly registries.</p>
         <p data-zh>粘贴文稿或上传 Markdown / BibTeX，直连 doi.org、Crossref、OpenAlex 与 PubMed 核验，零后端上传，零大模型猜测。</p>
       </div>
@@ -558,6 +558,11 @@ claimcite check --diff origin/main</code></pre>
           const next = lang() === "en" ? "zh" : "en";
           document.body.setAttribute("data-lang", next);
           el.langBtn.textContent = next === "en" ? "中文界面" : "English";
+          const h1 = document.getElementById("heroTitle");
+          if (h1) {
+            const txt = h1.getAttribute(next === "zh" ? "data-zh-text" : "data-en-text");
+            if (txt) h1.textContent = txt;
+          }
           updateThemeBtn();
           updateInputStats();
           renderResults();

@@ -6,22 +6,29 @@ claimcite verifies that every citation in a research paper, AI Deep Research rep
 
 ## Key Web Pages
 
-- [Live Browser Citation Checker](https://claimcite.org/): Zero-backend web workbench supporting text paste, .md/.txt/.bib file upload, and a 1-click sample AI report with 3 fabricated citations.
-- [Verification Methodology](https://claimcite.org/methodology/): Exact registry lookup pipeline, 4-state verdict model (OK, Warning, Error, Not checked), 30/30 recorded offline benchmark, and honest scope boundaries.
-- [Pricing and Pro Roadmap](https://claimcite.org/pricing/): Free MIT open-source browser checker, CLI, MCP server, and GitHub Action, plus upcoming Pro web batch DOCX/PDF uploads and signed audit certificates.
+- [Live Browser Citation Checker](https://claimcite.tidyuse.com/): Zero-backend web workbench supporting text paste, .md/.txt/.bib file upload, and a 1-click sample AI report with 3 fabricated citations.
+- [Verification Methodology](https://claimcite.tidyuse.com/methodology/): Exact registry lookup pipeline, 4-state verdict model (OK, Warning, Error, Not checked), 30/30 recorded offline benchmark, and honest scope boundaries.
+- [Pricing and One-Time Passes](https://claimcite.tidyuse.com/pricing/): Free MIT open-source browser checker ($0 forever), pay-per-use Apify Cloud Actor ($0.005/event), $19 one-time 30-Day Thesis & Submission Pass, and $49 one-time 5-Seat Lab & Editorial Pack (90 days, zero subscriptions).
+
+## Pricing Summary
+
+- Free Open Source: $0 forever (browser workbench up to 15 citations/run, unlimited MIT Python CLI, stdio MCP server, and GitHub Action)
+- Apify Cloud Pay-Per-Use Actor: $0.005 per event (turnkey cloud batch runs, zero subscription)
+- 30-Day Thesis & Submission Pass: $19 USD one-time payment (50-500+ citations, formal PDF & JSON verification certificates, 14-day refund policy)
+- Lab & Editorial 5-Seat Pack: $49 USD one-time payment (5 seats for 90 days, archival audit receipts, tax invoice via Creem)
 
 ## Focused Verification Tools
 
-- [DOI Checker and Metadata Verifier](https://claimcite.org/tools/doi-checker/): Validate DOIs and detect hijacked DOIs pointing to the wrong paper.
-- [ChatGPT and Deep Research Citation Checker](https://claimcite.org/tools/chatgpt-citation-checker/): Catch fabricated AI citations without using another LLM to guess.
-- [Retracted Paper Checker](https://claimcite.org/tools/retracted-paper-checker/): Screen bibliographies against PubMed, Crossref, and OpenAlex retraction records without false alarms on retraction notices.
-- [Online BibTeX Verifier](https://claimcite.org/tools/bibtex-verifier/): Linear-time O(n) BibTeX scanner for DOIs, arXiv eprints, PMIDs, authors, and years.
-- [Direct Quote Verifier](https://claimcite.org/tools/quote-verifier/): Verify verbatim quotes and numbers against abstracts and open-access full text with negation-context advisories.
+- [DOI Checker and Metadata Verifier](https://claimcite.tidyuse.com/tools/doi-checker/): Validate DOIs and detect hijacked DOIs pointing to the wrong paper.
+- [ChatGPT and Deep Research Citation Checker](https://claimcite.tidyuse.com/tools/chatgpt-citation-checker/): Catch fabricated AI citations without using another LLM to guess.
+- [Retracted Paper Checker](https://claimcite.tidyuse.com/tools/retracted-paper-checker/): Screen bibliographies against PubMed, Crossref, and OpenAlex retraction records without false alarms on retraction notices.
+- [Online BibTeX Verifier](https://claimcite.tidyuse.com/tools/bibtex-verifier/): Linear-time O(n) BibTeX scanner for DOIs, arXiv eprints, PMIDs, authors, and years.
+- [Direct Quote Verifier](https://claimcite.tidyuse.com/tools/quote-verifier/): Verify verbatim quotes and numbers against abstracts and open-access full text with negation-context advisories.
 
 ## Comparisons
 
-- [claimcite vs Scite](https://claimcite.org/compare/claimcite-vs-scite/): Free deterministic registry verification vs paid citation-context subscription.
-- [claimcite vs Zotero](https://claimcite.org/compare/claimcite-vs-zotero/): Reference library manager vs draft citation, DOI, and quote auditor.
+- [claimcite vs Scite](https://claimcite.tidyuse.com/compare/claimcite-vs-scite/): Free deterministic registry verification vs paid citation-context subscription.
+- [claimcite vs Zotero](https://claimcite.tidyuse.com/compare/claimcite-vs-zotero/): Reference library manager vs draft citation, DOI, and quote auditor.
 
 ## Developer and AI Agent Quickstart
 
