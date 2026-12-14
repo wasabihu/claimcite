@@ -28,6 +28,10 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 DOCS_DIR = REPO_ROOT / "docs"
 DEFAULT_ORIGIN = "https://claimcite.org"
+INDEXNOW_KEY = "76f86c8f8fe24344a270fc99649d5f3b"
+GA_MEASUREMENT_ID = "G-XSC4JX5QQJ"
+OG_IMAGE_PATH = "assets/og-claimcite.png"
+OG_IMAGE_ALT = "claimcite deterministic citation, DOI, retraction, and quote verification workbench"
 BUILD_DATE = dt.date.today().isoformat()
 
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -50,9 +54,18 @@ THEME_ICON_SVG = (
     "</svg>"
 )
 
-GOOGLE_FONTS_HTML = """  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">"""
+DEFAULT_SAMPLE_TEXT = (
+    "1. Kim Y, Je Y, Giovannucci E (2019). Coffee consumption and all-cause and cause-specific mortality: "
+    "a meta-analysis by potential modifiers. doi:10.1007/s10654-019-00524-3\n"
+    "2. Smith J, Brown K (2019). Coffee consumption and all-cause and cause-specific mortality: "
+    "a meta-analysis by potential modifiers. doi:10.1007/s10654-019-00524-3\n"
+    "3. Green Tea Cohort (2021). Green tea reduces stroke risk by 40% in adults. "
+    "doi:10.1016/s0140-6736(10)61388-8\n"
+    "4. Ghost A (2022). Invented study with a synthesized DOI. doi:10.1001/jama.2022.99999\n"
+    "5. Wakefield AJ et al. (1998). Ileal-lymphoid-nodular hyperplasia, non-specific colitis, "
+    "and pervasive developmental disorder in children. doi:10.1016/s0140-6736(97)11096-0\n"
+    "6. Vaswani A et al. (2017). Attention Is All You Need. arXiv:1706.03762"
+)
 
 
 def esc(text: str) -> str:
@@ -288,6 +301,7 @@ def render_shell(
     css_href = rel_href(route, "assets/site.css")
     js_src = rel_href(route, "assets/site.js")
     canon = canonical_url(origin, route)
+    og_image_url = f"{origin.rstrip('/')}/{OG_IMAGE_PATH}"
     script_tag = extra_script if extra_script else f'  <script src="{esc(js_src)}"></script>'
     body_attr = ' data-lang="en"' if include_lang_toggle else ""
     return f"""<!DOCTYPE html>
@@ -302,10 +316,14 @@ def render_shell(
   <meta property="og:description" content="{esc(description)}">
   <meta property="og:type" content="website">
   <meta property="og:url" content="{esc(canon)}">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="{esc(og_image_url)}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{esc(OG_IMAGE_ALT)}">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{esc(title)}">
   <meta name="twitter:description" content="{esc(description)}">
-{GOOGLE_FONTS_HTML}
+  <meta name="twitter:image" content="{esc(og_image_url)}">
   <link rel="stylesheet" href="{esc(css_href)}">
 {jsonld_script(schemas)}
 </head>
@@ -322,10 +340,10 @@ def render_shell(
 def build_homepage(origin: str) -> str:
     """Build docs/index.html as an Editorial Verification Desk preserving 100% of the live engine."""
     route = ""
-    title = "claimcite | Free Deterministic Citation, DOI, Retraction & Quote Checker"
+    title = "claimcite | Free Citation, DOI, Retraction & Quote Checker"
     description = (
-        "Check whether citations, DOIs, PMIDs, arXiv papers, BibTeX entries, and direct quotes are real. "
-        "Zero-backend browser verification against doi.org, Crossref, OpenAlex, and PubMed, plus free CLI, MCP server, and GitHub Action."
+        "Verify DOIs, PMIDs, arXiv papers, BibTeX entries, and direct quotes directly in your browser "
+        "against Crossref, OpenAlex, and PubMed. Free, zero LLM."
     )
     schemas = [
         software_schema(origin, route, "claimcite Citation Checker", description),
@@ -338,12 +356,13 @@ def build_homepage(origin: str) -> str:
         </a>"""
         for item in sc.TOOLS_INDEX_ITEMS
     )
+    sample_chars = len(DEFAULT_SAMPLE_TEXT)
+    sample_lines = len(DEFAULT_SAMPLE_TEXT.splitlines())
 
     body_html = f"""  <main class="wrap">
     <div class="desk-opener">
       <div class="desk-opener-copy">
-        <h1 data-en>Verify every citation before it ships</h1>
-        <h1 data-zh>发稿与交审前，核查每一条引用的真实性</h1>
+        <h1><span data-en>Verify every citation before it ships</span><span data-zh>发稿与交审前，核查每一条引用的真实性</span></h1>
         <p data-en>Paste text or upload Markdown and BibTeX to verify DOIs, retractions, and quotes directly against primary scholarly registries.</p>
         <p data-zh>粘贴文稿或上传 Markdown / BibTeX，直连 doi.org、Crossref、OpenAlex 与 PubMed 核验，零后端上传，零大模型猜测。</p>
       </div>
@@ -371,11 +390,10 @@ def build_homepage(origin: str) -> str:
       <div class="wb-grid">
         <div class="editor-pane">
           <div class="pane-head">
-            <label class="pane-title" for="pgInput" data-en>Manuscript &amp; references</label>
-            <label class="pane-title" for="pgInput" data-zh>文稿与参考文献</label>
-            <span class="field-meta" id="inputStats">0 chars</span>
+            <label class="pane-title" for="pgInput"><span data-en>Manuscript &amp; references</span><span data-zh>文稿与参考文献</span></label>
+            <span class="field-meta" id="inputStats">{sample_chars} chars · {sample_lines} lines</span>
           </div>
-          <textarea id="pgInput" spellcheck="false" autocomplete="off" aria-describedby="limitHint"></textarea>
+          <textarea id="pgInput" spellcheck="false" autocomplete="off" aria-describedby="limitHint">{esc(DEFAULT_SAMPLE_TEXT)}</textarea>
           <div class="editor-foot">
             <div class="wb-btn-group">
               <button class="btn btn-primary" id="runCheckBtn" type="button" data-en>Verify citations</button>
@@ -404,13 +422,13 @@ def build_homepage(origin: str) -> str:
         <div class="results-panel" aria-live="polite">
           <div class="summary-strip">
             <div class="counts" id="summaryCounts">
-              <span class="c-ok" id="cntOk">0 ok</span>
+              <span class="c-ok" id="cntOk">0 verified</span>
               <span class="c-warn" id="cntWarn">0 warnings</span>
               <span class="c-err" id="cntErr">0 errors</span>
               <span class="c-unk" id="cntUnk">0 not checked</span>
             </div>
             <span class="field-meta" id="runState">Ready</span>
-            <span class="field-meta" id="coverage"></span>
+            <span class="field-meta" id="coverage">Sources checked - · Quotes compared -</span>
           </div>
           <div class="results-list" id="resultsList">
             <div class="empty-state" data-en>Select <strong>Try sample AI draft (3 fake citations)</strong> or click <strong>Verify citations</strong> to populate the verification ledger directly from scholarly registries.</div>
@@ -422,27 +440,23 @@ def build_homepage(origin: str) -> str:
 
     <section class="section section-first" id="audience">
       <div class="section-header">
-        <h2 data-en>Deterministic verification built for researchers, editors, and AI workflows</h2>
-        <h2 data-zh>写论文、审稿、写研究报告与校对 AI 文稿，都能直接用</h2>
+        <h2><span data-en>Deterministic verification built for researchers, editors, and AI workflows</span><span data-zh>写论文、审稿、写研究报告与校对 AI 文稿，都能直接用</span></h2>
         <p class="muted" data-en>Every verdict obeys one principle: false alarms are worse than misses. claimcite flags an Error only when an authoritative registry confirms an identifier does not exist, belongs to a different study, or has been retracted.</p>
         <p class="muted" data-zh>每一条结论都遵守确定性原则：宁漏不误报。只有在权威注册表确认编号不存在、张冠李戴或已撤稿时才报错，网络波动绝不伪造错误。</p>
       </div>
       <div class="split-3">
         <div class="feature-item">
-          <h3 data-en>Researchers and graduate students</h3>
-          <h3 data-zh>科研作者与研究生</h3>
+          <h3><span data-en>Researchers and graduate students</span><span data-zh>科研作者与研究生</span></h3>
           <p data-en>Audit reference lists and BibTeX exports before journal or thesis submission to catch retracted papers, swapped coauthors, and shifted publication years.</p>
           <p data-zh>投稿或交毕业论文前快速核查参考文献与 BibTeX，拦截已撤稿论文、作者错位与年份偏差。</p>
         </div>
         <div class="feature-item">
-          <h3 data-en>Editors, journalists, and policy analysts</h3>
-          <h3 data-zh>编辑、记者与行业研究员</h3>
+          <h3><span data-en>Editors, journalists, and policy analysts</span><span data-zh>编辑、记者与行业研究员</span></h3>
           <p data-en>Verify quoted statistics and claims in health, science, and finance drafts directly against official PubMed and Crossref abstracts before publication.</p>
           <p data-zh>发稿前直接比对医学、财经与科普稿件中的引文原话与数据，避免引用被篡改或断章取义的句子。</p>
         </div>
         <div class="feature-item">
-          <h3 data-en>AI Deep Research and writing teams</h3>
-          <h3 data-zh>AI 深度研究与写作团队</h3>
+          <h3><span data-en>AI Deep Research and writing teams</span><span data-zh>AI 深度研究与写作团队</span></h3>
           <p data-en>Audit reports drafted by ChatGPT, Claude, or Perplexity in seconds without paying for another LLM pass that can hallucinate its own verification.</p>
           <p data-zh>几秒核查 ChatGPT、Claude 或 Perplexity 生成的参考文献，不靠大模型自审，彻底消除二次幻觉。</p>
         </div>
@@ -451,26 +465,22 @@ def build_homepage(origin: str) -> str:
 
     <section class="section" id="tools">
       <div class="section-header">
-        <h2 data-en>Dedicated citation verification tools</h2>
-        <h2 data-zh>按核查场景进入专项工具页</h2>
+        <h2><span data-en>Dedicated citation verification tools</span><span data-zh>按核查场景进入专项工具页</span></h2>
         <p class="muted" data-en>Explore focused guides, citation anatomy specimens, and pre-configured workbench presets for DOIs, AI reports, retractions, BibTeX files, and verbatim quotes.</p>
         <p class="muted" data-zh>针对 DOI、AI 报告幻觉、撤稿筛查、BibTeX 与逐字引文提供专项说明与一键预设。</p>
       </div>
       <div class="tool-directory">
 {tool_links_html}
         <a class="tool-link-row" href="methodology/">
-          <span class="tool-link-title" data-en>Deterministic Verification Methodology</span>
-          <span class="tool-link-title" data-zh>确定性核查架构与 30/30 公开基准</span>
-          <span class="tool-link-desc" data-en>Inspect the exact registry pipeline, 4-state verdict rules, 30/30 recorded offline benchmark, and honest scope limits.</span>
-          <span class="tool-link-desc" data-zh>查看完整数据源链路、四态判定规则、30/30 实录离线基准测试与明确的能力边界。</span>
+          <span class="tool-link-title"><span data-en>Deterministic Verification Methodology</span><span data-zh>确定性核查架构与 30/30 公开基准</span></span>
+          <span class="tool-link-desc"><span data-en>Inspect the exact registry pipeline, 4-state verdict rules, 30/30 recorded offline benchmark, and honest scope limits.</span><span data-zh>查看完整数据源链路、四态判定规则、30/30 实录离线基准测试与明确的能力边界。</span></span>
         </a>
       </div>
     </section>
 
     <section class="section" id="developers">
       <div class="section-header">
-        <h2 data-en>Automate checks with CLI, MCP Server, and GitHub Action</h2>
-        <h2 data-zh>开发者与自动化接入：CLI、MCP 服务与 GitHub Action</h2>
+        <h2><span data-en>Automate checks with CLI, MCP Server, and GitHub Action</span><span data-zh>开发者与自动化接入：CLI、MCP 服务与 GitHub Action</span></h2>
         <p class="muted" data-en>The same zero-dependency Python 3.10+ engine runs locally on unlimited documents, LaTeX projects, Git pull request diffs, and AI coding agents.</p>
         <p class="muted" data-zh>同一套零第三方依赖 Python 3.10+ 引擎支持无限篇本地批量核查、LaTeX 项目、Git PR 增量门禁与 AI 编程助手 MCP 接入。</p>
       </div>
@@ -530,8 +540,7 @@ claimcite check --diff origin/main</code></pre>
     </section>
 
     <section class="section" id="compare">
-      <h2 data-en>Compare claimcite and inspect pricing</h2>
-      <h2 data-zh>与其他工具对比与版本规划</h2>
+      <h2><span data-en>Compare claimcite and inspect pricing</span><span data-zh>与其他工具对比与版本规划</span></h2>
       <div class="split-3">
         <div class="feature-item">
           <h3><a href="compare/claimcite-vs-scite/">claimcite vs Scite</a></h3>
@@ -806,6 +815,7 @@ claimcite check --diff origin/main</code></pre>
       /* Presets */
       function selectPreset(name) {
         if (!PRESETS[name]) return;
+        activePresetName = name;
         el.input.value = PRESETS[name];
         document.querySelectorAll(".seg-btn").forEach((b) => {
           b.setAttribute("aria-pressed", String(b.getAttribute("data-preset") === name));
@@ -830,6 +840,7 @@ claimcite check --diff origin/main</code></pre>
           }
           const reader = new FileReader();
           reader.onload = () => {
+            activePresetName = "upload";
             el.input.value = String(reader.result || "");
             document.querySelectorAll(".seg-btn").forEach((b) => b.setAttribute("aria-pressed", "false"));
             inputChanged();
@@ -1565,6 +1576,54 @@ claimcite check --diff origin/main</code></pre>
         return `${checked}/${total} (${Math.round(1000 * checked / total) / 10}%)`;
       }
 
+      /* Privacy-respecting GA4 (production hosts only, GPC/DNT respected, zero PII) */
+      const GA_MEASUREMENT_ID = "G-XSC4JX5QQJ";
+      let activePresetName = "hallucinations";
+      function initAnalytics() {
+        const host = window.location.hostname;
+        if (
+          !host ||
+          host === "localhost" ||
+          host === "127.0.0.1" ||
+          host === "::1" ||
+          host.endsWith(".local") ||
+          window.location.protocol === "file:"
+        ) {
+          return;
+        }
+        if (navigator.globalPrivacyControl === true || navigator.doNotTrack === "1") {
+          return;
+        }
+        if (document.querySelector('script[data-claimcite-ga="1"]')) return;
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function gtag() {
+          window.dataLayer.push(arguments);
+        };
+        window.gtag("js", new Date());
+        window.gtag("config", GA_MEASUREMENT_ID, { anonymize_ip: true });
+        const s = document.createElement("script");
+        s.async = true;
+        s.dataset.claimciteGa = "1";
+        s.src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
+        document.head.appendChild(s);
+      }
+
+      function inferToolType(text, batch) {
+        if (/^\s*(?:%[^\n]*\n|\s)*@[a-zA-Z]+\s*[{(]/.test(text.slice(0, 4096))) return "bibtex";
+        const kinds = new Set(batch.map((r) => r.kind));
+        if (kinds.size === 1) return [...kinds][0];
+        if (activePresetName) return activePresetName;
+        return "mixed";
+      }
+
+      function trackVerify(toolType, itemCount) {
+        if (typeof window.gtag !== "function") return;
+        window.gtag("event", "claimcite_verify", {
+          tool_type: String(toolType || "mixed"),
+          item_count: Number(itemCount || 0)
+        });
+      }
+
       function editorialVerdictLabel(f, t) {
         if (f.status === "ok") return t.ok;
         if (f.status === "unchecked") return t.unchecked;
@@ -1767,6 +1826,7 @@ claimcite check --diff origin/main</code></pre>
         const totalDetected = extracted.length;
         detected = { sources: totalDetected, quotes: extracted.reduce((n, ref) => n + ref.quotes.length, 0) };
         const batch = extracted.slice(0, MAX_REFS_PER_RUN);
+        trackVerify(inferToolType(text, batch), batch.length);
         if (totalDetected > MAX_REFS_PER_RUN) {
           currentBanner = { isError: false, text: () => T().truncated(totalDetected) };
         }
@@ -1827,11 +1887,17 @@ claimcite check --diff origin/main</code></pre>
         el.input.focus();
       }));
 
-      /* Initialize preset from URL query parameter (?preset=...) or default */
+      /* Initialize preset from URL query parameter (?preset=...) without triggering initial CLS */
       const params = new URLSearchParams(window.location.search);
       const requestedPreset = params.get("preset");
-      selectPreset(requestedPreset && PRESETS[requestedPreset] ? requestedPreset : "hallucinations");
+      if (requestedPreset && PRESETS[requestedPreset]) {
+        selectPreset(requestedPreset);
+      } else {
+        activePresetName = "hallucinations";
+        updateInputStats();
+      }
       updateThemeBtn();
+      initAnalytics();
       if (params.get("autorun") === "1") {
         runCheck();
       }
@@ -1855,8 +1921,8 @@ def build_methodology(origin: str) -> str:
     route = "methodology/"
     title = "Deterministic Citation Verification Methodology | claimcite"
     description = (
-        "How claimcite verifies DOIs, PMIDs, arXiv IDs, retractions, and direct quotes with zero LLM calls: "
-        "primary registry queries, 4-state verdict rules, 30/30 offline benchmark, and honest scope limits."
+        "See how claimcite verifies DOIs, PMIDs, arXiv IDs, retractions, and quotes with zero LLM calls, "
+        "4-state verdicts, and a 30/30 recorded benchmark."
     )
     crumbs = [("Home", ""), ("Methodology", route)]
     schemas = [
@@ -2041,10 +2107,10 @@ def build_methodology(origin: str) -> str:
 
 def build_pricing(origin: str) -> str:
     route = "pricing/"
-    title = "Pricing: Free Open-Source Checker & Upcoming Pro Batch Tier | claimcite"
+    title = "Pricing: Free Open-Source Checker & Pro Roadmap | claimcite"
     description = (
-        "claimcite's browser citation checker, Python CLI, MCP server, and GitHub Action are free forever under MIT. "
-        "Review upcoming Pro options for DOCX/PDF batch uploads and downloadable verification certificates."
+        "Use claimcite free forever in your browser, CLI, MCP server, or GitHub Action under MIT. "
+        "Review upcoming Pro DOCX/PDF batch and audit certificate plans."
     )
     crumbs = [("Home", ""), ("Pricing", route)]
     schemas = [
@@ -2181,10 +2247,10 @@ def build_pricing(origin: str) -> str:
 
 def build_tools_hub(origin: str) -> str:
     route = "tools/"
-    title = "Citation Verification Tools: DOI, ChatGPT, Retraction, BibTeX & Quote Checkers | claimcite"
+    title = "Citation Verification Tools: DOI, AI & BibTeX | claimcite"
     description = (
-        "Browse dedicated zero-backend verification tools for DOIs, ChatGPT Deep Research citations, "
-        "retracted papers, BibTeX files, and verbatim quotes."
+        "Explore free zero-backend verification tools for DOIs, ChatGPT Deep Research reports, "
+        "retracted papers, BibTeX files, and verbatim quotes online."
     )
     crumbs = [("Home", ""), ("Tools", route)]
     schemas = [
@@ -2327,10 +2393,10 @@ def build_tool_page(origin: str, page: dict) -> str:
 
 def build_compare_hub(origin: str) -> str:
     route = "compare/"
-    title = "Compare Citation Verification Tools | claimcite"
+    title = "Compare Citation Checkers: Scite & Zotero | claimcite"
     description = (
-        "Factual comparisons of claimcite against Scite and Zotero across deterministic verification, "
-        "retraction checks, quote auditing, privacy, pricing, and developer automation."
+        "Compare claimcite with Scite and Zotero across deterministic registry verification, "
+        "retraction checks, quote auditing, privacy, pricing, and CLI tools."
     )
     crumbs = [("Home", ""), ("Compare", route)]
     schemas = [
@@ -2585,6 +2651,21 @@ def validate_site(docs_dir: Path, expected_pages: list[Path]) -> list[str]:
 
     href_re = re.compile(r'href="([^"]+)"')
     jsonld_re = re.compile(r'<script type="application/ld\+json">\s*(.*?)\s*</script>', re.DOTALL)
+    h1_re = re.compile(r"<h1\b", re.IGNORECASE)
+    title_re = re.compile(r"<title>(.*?)</title>", re.DOTALL)
+    desc_re = re.compile(r'<meta name="description" content="([^"]*)"')
+
+    og_png = docs_dir / OG_IMAGE_PATH
+    if not og_png.exists():
+        errors.append(f"Missing brand og:image asset: {OG_IMAGE_PATH}")
+
+    indexnow_file = docs_dir / f"{INDEXNOW_KEY}.txt"
+    if not indexnow_file.exists() or indexnow_file.read_text(encoding="utf-8").strip() != INDEXNOW_KEY:
+        errors.append(f"Missing or invalid IndexNow verification file: {INDEXNOW_KEY}.txt")
+
+    sitemap_text = (docs_dir / "sitemap.xml").read_text(encoding="utf-8")
+    if INDEXNOW_KEY in sitemap_text:
+        errors.append("sitemap.xml must exclude the IndexNow key file")
 
     for page_path in expected_pages:
         text = page_path.read_text(encoding="utf-8")
@@ -2596,6 +2677,40 @@ def validate_site(docs_dir: Path, expected_pages: list[Path]) -> list[str]:
             errors.append(f"{rel_name} contains a spaced en-dash")
         if '<link rel="canonical"' not in text:
             errors.append(f"{rel_name} missing canonical link")
+        if "fonts.googleapis.com" in text:
+            errors.append(f"{rel_name} includes render-blocking external Google Fonts")
+
+        h1_count = len(h1_re.findall(text))
+        if h1_count != 1:
+            errors.append(f"{rel_name} expected exactly 1 <h1>, found {h1_count}")
+
+        title_m = title_re.search(text)
+        if not title_m:
+            errors.append(f"{rel_name} missing <title>")
+        else:
+            decoded_title = html.unescape(title_m.group(1).strip())
+            if len(decoded_title) > 60:
+                errors.append(f"{rel_name} <title> too long ({len(decoded_title)} > 60): {decoded_title}")
+
+        desc_m = desc_re.search(text)
+        if not desc_m:
+            errors.append(f"{rel_name} missing meta description")
+        else:
+            decoded_desc = html.unescape(desc_m.group(1).strip())
+            if not (140 <= len(decoded_desc) <= 155):
+                errors.append(
+                    f"{rel_name} meta description length {len(decoded_desc)} outside 140..155: {decoded_desc}"
+                )
+
+        for required_meta in (
+            'property="og:image"',
+            'property="og:image:width" content="1200"',
+            'property="og:image:height" content="630"',
+            'name="twitter:card" content="summary_large_image"',
+            'name="twitter:image"',
+        ):
+            if required_meta not in text:
+                errors.append(f"{rel_name} missing required social tag: {required_meta}")
 
         # Validate JSON-LD blocks
         ld_matches = jsonld_re.findall(text)
@@ -2677,8 +2792,12 @@ def build_all(origin: str, check: bool = False, out_dir: Path = DOCS_DIR) -> int
     write_output(out_dir / "sitemap.xml", build_sitemap(origin, sitemap_routes))
     write_output(out_dir / "robots.txt", build_robots(origin))
     write_output(out_dir / "llms.txt", build_llms_txt(origin))
+    write_output(out_dir / f"{INDEXNOW_KEY}.txt", f"{INDEXNOW_KEY}\n")
 
-    print(f"Built {len(pages)} HTML pages + sitemap.xml ({len(sitemap_routes)} URLs), robots.txt, llms.txt")
+    print(
+        f"Built {len(pages)} HTML pages + sitemap.xml ({len(sitemap_routes)} URLs), "
+        f"robots.txt, llms.txt, {INDEXNOW_KEY}.txt"
+    )
     print(f"SITE_ORIGIN={origin} OUT_DIR={out_dir}")
 
     if check:

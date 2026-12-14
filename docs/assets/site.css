@@ -1,6 +1,6 @@
 /* claimcite: Archival Editorial x Precision Research Instrument
  * Palette: Warm archival gallery paper (#FAF8F4) + Crisp sheet (#FFFFFF) + Deep editorial ink (#14171A) + Oxford emerald (#0F4C3A)
- * Typography: Strictly 2 font families (Newsreader + Plus Jakarta Sans), strictly 3 body font sizes
+ * Typography: Strictly 2 zero-CLS font families (Editorial Serif + Geometric System Sans), strictly 3 body font sizes
  * Motion: Explicit CSS properties only, prefers-reduced-motion honored
  */
 
@@ -28,9 +28,9 @@
   --unk-fg: #5a626a;
   --unk-wash: rgba(90, 98, 106, 0.05);
 
-  /* Strictly 2 font families */
-  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* Strictly 2 zero-CLS font families (zero external font-swap reflow) */
+  --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
   /* Strictly 3 body font sizes (H1 and navbar masthead wordmark exempt) */
   --text-h2: 1.625rem;
@@ -656,6 +656,7 @@ textarea#pgInput:focus {
 #coverage {
   flex-basis: 100%;
   font-size: var(--text-sm);
+  min-height: 1.5em;
 }
 
 .c-ok {

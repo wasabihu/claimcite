@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -38,11 +39,33 @@ def test_generated_site_files_and_validation():
     pages = [DOCS_DIR / rel for rel in EXPECTED_HTML]
     for page in pages:
         assert page.exists(), f"Missing generated page: {page}"
-    for extra in ("sitemap.xml", "robots.txt", "llms.txt", "assets/site.css", "assets/site.js"):
+    for extra in (
+        "sitemap.xml",
+        "robots.txt",
+        "llms.txt",
+        "assets/site.css",
+        "assets/site.js",
+        "assets/og-claimcite.png",
+        "76f86c8f8fe24344a270fc99649d5f3b.txt",
+    ):
         assert (DOCS_DIR / extra).exists(), f"Missing static asset: {extra}"
 
     errors = mod.validate_site(DOCS_DIR, pages)
     assert errors == [], f"Site validation failed: {errors}"
+
+
+def test_analytics_respects_localhost_gpc_and_non_pii_events():
+    index_html = (DOCS_DIR / "index.html").read_text(encoding="utf-8")
+    site_js = (DOCS_DIR / "assets" / "site.js").read_text(encoding="utf-8")
+
+    for src in (index_html, site_js):
+        assert "G-XSC4JX5QQJ" in src
+        assert "globalPrivacyControl" in src
+        assert '"localhost"' in src
+        assert '"127.0.0.1"' in src
+
+    assert '"claimcite_verify"' in index_html
+    assert len(re.findall(r"<h1\b", index_html, re.IGNORECASE)) == 1
 
 
 def test_site_origin_configuration_supports_custom_and_github_pages():
