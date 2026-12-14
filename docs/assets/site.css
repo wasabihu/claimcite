@@ -1166,6 +1166,18 @@ pre code {
   align-items: start;
 }
 
+.tier-grid.tier-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  align-items: stretch;
+}
+
+@media (max-width: 960px) {
+  .tier-grid.tier-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
 .tier-panel {
   background: var(--surface);
   border-top: 2px solid var(--line-strong);

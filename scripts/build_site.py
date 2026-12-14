@@ -2107,86 +2107,119 @@ def build_methodology(origin: str) -> str:
 
 def build_pricing(origin: str) -> str:
     route = "pricing/"
-    title = "Pricing: Free Open-Source Checker & Pro Roadmap | claimcite"
+    title = "Pricing: Free Checker, $19 Thesis Pass & Teams | claimcite"
     description = (
-        "Use claimcite free forever in your browser, CLI, MCP server, or GitHub Action under MIT. "
-        "Review upcoming Pro DOCX/PDF batch and audit certificate plans."
+        "Use claimcite free forever via browser, MIT CLI, MCP, or GitHub Action. "
+        "Upgrade with a $19 30-day Thesis Pass, $49 5-seat Lab Pack, or Apify Cloud."
     )
     crumbs = [("Home", ""), ("Pricing", route)]
     schemas = [
-        article_schema(origin, route, "claimcite Pricing and Upcoming Pro Tier", description),
+        article_schema(origin, route, "claimcite Pricing: Free Open Source, $19 Thesis Pass & $49 Team Pack", description),
         breadcrumb_schema(origin, crumbs),
     ]
     specimen = {
         "title": "Plan summary at a glance",
-        "source": "MIT Open Source + Pro Roadmap",
+        "source": "MIT Open Source + One-Time Passes + Apify Cloud",
         "entries": [
             {
                 "state": "ok",
                 "verdict": "Free Open Source ($0 forever)",
-                "claim": "Browser workbench, unlimited Python CLI, stdio MCP server, and GitHub Action",
+                "claim": "Browser workbench (15 citations/run), unlimited Python CLI, stdio MCP server, and GitHub Action",
                 "details": [
                     ("Included", "DOI, PMID, arXiv, BibTeX, LaTeX, retractions, PMC quotes, JSON bundles"),
                 ],
             },
             {
-                "state": "warn",
-                "verdict": "Upcoming Pro Web ($9/mo or $15 30-day thesis pass)",
-                "claim": "Zero-install browser uploads for Word (.docx), PDF, and 500+ reference batches",
+                "state": "ok",
+                "verdict": "30-Day Thesis & Submission Pass ($19 one-time)",
+                "claim": "Zero-subscription manuscript pass for 50–500+ citations with formal PDF & JSON verification certificates",
                 "details": [
-                    ("Export", "Signed PDF and canonical JSON verification certificates for journal review"),
+                    ("Guarantee", "One-time payment via Creem (or instant Apify Cloud pay-per-use) · 14-day refund policy"),
+                ],
+            },
+            {
+                "state": "ok",
+                "verdict": "Lab & Editorial 5-Seat Pack ($49 one-time)",
+                "claim": "Multi-author batch verification & archival audit receipts for labs, peer reviewers, and newsrooms",
+                "details": [
+                    ("Includes", "5 seats for 90 days · Tax invoice via Creem · Priority onboarding support"),
                 ],
             },
         ],
     }
+    apify_url = "https://apify.com/schematic_boletus_5iu/claimcite-citation-verifier"
+    thesis_mailto = (
+        "mailto:wasabi.net@gmail.com?subject=claimcite%2030-Day%20Thesis%20Pass%20(%2419)"
+        "&body=Hi%20claimcite%2C%0A%0AI%20would%20like%20to%20unlock%20the%20%2419%2030-Day%20Thesis%20%26%20Submission%20Pass.%0AFormat%20(DOCX%2FPDF%2FLaTeX)%3A%20%0AApprox.%20reference%20count%3A%20"
+    )
+    team_mailto = (
+        "mailto:wasabi.net@gmail.com?subject=claimcite%20Lab%20%26%20Editorial%205-Seat%20Pack%20(%2449)"
+        "&body=Hi%20claimcite%2C%0A%0AWe%20would%20like%20the%20%2449%20Lab%20%26%20Editorial%205-Seat%20Pack.%0AOrganization%3A%20%0ATeam%20size%3A%20"
+    )
     body_html = f"""  <main class="wrap">
 {render_breadcrumbs(route, crumbs)}
     <div class="editorial-hero">
       <div class="editorial-hero-copy">
-        <h1>Free open-source verification, with batch Pro workflows on the roadmap</h1>
-        <p>Individual checks in your browser and unlimited local runs through the MIT-licensed CLI stay free. Planned Pro options serve researchers and editorial teams who want browser DOCX/PDF uploads and formal audit certificates.</p>
+        <h1>$0 open-source citation verification, plus one-time passes for full manuscripts</h1>
+        <p><strong>Direct answer:</strong> Individual checks in your browser (up to 15 citations per run) and unlimited local runs through the MIT-licensed CLI, MCP server, and GitHub Action are free forever. Need turnkey cloud batch runs or formal audit certificates? Use our pay-per-use Apify Cloud Actor today ($0.005/event) or pick a one-time $19 Thesis Pass / $49 5-Seat Lab Pack with zero recurring subscription.</p>
         <div class="editorial-hero-cta">
           <a class="btn btn-primary" href="../?preset=hallucinations#workbench">Use free checker now</a>
-          <span class="cta-caption">No credit card or account required for browser or CLI</span>
+          <a class="btn" href="{esc(apify_url)}" target="_blank" rel="noopener">Run Cloud Batch on Apify →</a>
         </div>
       </div>
 {render_specimen(specimen)}
     </div>
 
     <section class="section section-first">
-      <h2>Choose the workflow that matches how you work</h2>
-      <div class="tier-grid">
+      <h2>Choose the workflow that matches how you publish</h2>
+      <div class="tier-grid tier-grid-3">
         <div class="tier-panel">
-          <h3>Free Open Source (Available now)</h3>
-          <div class="tier-price">$0</div>
-          <p class="muted">Everything needed for instant browser checks, local manuscripts, and developer automation.</p>
+          <h3>Free Open Source</h3>
+          <div class="tier-price">$0 <span class="muted" style="font-size:0.48em;font-family:var(--font-sans);">forever · MIT</span></div>
+          <p class="muted">Instant browser checks, unlimited local manuscripts, and developer automation with no account.</p>
           <ul>
             <li>Live zero-backend browser checker (up to 15 citations per run, no login)</li>
-            <li>Unlimited local Markdown, plain text, BibTeX, and LaTeX checks via CLI</li>
-            <li>Full PubMed, Crossref, OpenAlex, arXiv, PMC open-access full text, and web quote checks</li>
+            <li>Unlimited local Markdown, plain text, BibTeX, and LaTeX checks via Python CLI</li>
+            <li>Full PubMed, Crossref, OpenAlex, arXiv, PMC open-access full text, and quote checks</li>
             <li>stdio MCP server for Claude Code, Cursor, and VS Code</li>
             <li>GitHub Action with PR diff mode, inline annotations, and SARIF 2.1.0 output</li>
           </ul>
-          <a class="btn btn-primary" href="../?preset=hallucinations#workbench">Open live checker</a>
+          <a class="btn" href="../?preset=hallucinations#workbench">Open live checker</a>
         </div>
 
         <div class="tier-panel tier-panel-accent">
-          <h3>Pro Web Batch and Audit Certificates (Upcoming)</h3>
-          <div class="tier-price">$9 / month or $15 / 30-day thesis pass</div>
-          <p class="muted">Planned for graduate students, peer reviewers, medical writers, and newsrooms who prefer a browser workflow over installing Python tools.</p>
+          <h3>30-Day Thesis &amp; Submission Pass</h3>
+          <div class="tier-price">$19 <span class="muted" style="font-size:0.48em;font-family:var(--font-sans);">one-time · Most Popular</span></div>
+          <p class="muted">Built for graduate students, journal authors, and medical writers verifying full manuscripts before submission with zero recurring billing.</p>
           <ul>
-            <li>Direct Word (.docx), PDF, and full LaTeX archive uploads in the browser</li>
-            <li>Batch verification for 50 to 500+ citations per document with unlinked title resolution</li>
-            <li>Exportable PDF and canonical JSON verification certificates for journal or editor submission</li>
-            <li>One-time 30-day Thesis Pass option with no recurring subscription lock-in</li>
+            <li>Batch verification for <strong>50 to 500+ references</strong> per manuscript (.docx, .pdf, .tex, .bib)</li>
+            <li>Unlinked reference title &amp; author resolution when DOIs are missing</li>
+            <li>Exportable <strong>PDF &amp; canonical JSON verification certificates</strong> for peer review and compliance</li>
+            <li>30-day unlimited re-checks while revising your manuscript</li>
+            <li>Backed by a straightforward <strong>14-day refund guarantee</strong></li>
           </ul>
-          <a class="btn" href="{esc(sc.GITHUB_URL)}/issues" target="_blank" rel="noopener">Follow Pro release on GitHub</a>
+          <a class="btn btn-primary" data-creem-tier="thesis" href="{esc(thesis_mailto)}">Get 30-Day Thesis Pass ($19) →</a>
+        </div>
+
+        <div class="tier-panel">
+          <h3>Lab &amp; Editorial 5-Seat Pack</h3>
+          <div class="tier-price">$49 <span class="muted" style="font-size:0.48em;font-family:var(--font-sans);">one-time · 5 seats / 90 days</span></div>
+          <p class="muted">For research labs, journal editorial desks, and consulting teams auditing client or multi-author deliverables.</p>
+          <ul>
+            <li><strong>5 team seats</strong> with 90-day full batch access (500+ citations per manuscript)</li>
+            <li>Archival signed JSON + printable PDF audit receipts for every submission</li>
+            <li>Standby Cloud MCP &amp; API batch onboarding (or self-hosted CI/CD setup guide)</li>
+            <li>Consolidated institutional receipt &amp; invoice via Creem</li>
+            <li>Priority email support within 1 business day</li>
+          </ul>
+          <a class="btn" data-creem-tier="team" href="{esc(team_mailto)}">Order 5-Seat Lab Pack ($49) →</a>
         </div>
       </div>
+      <p class="muted" style="margin-top:18px;">Need immediate automated API/MCP batch runs right now? Our official cloud Actor is live on <a href="{esc(apify_url)}" target="_blank" rel="noopener">Apify Store (Pay-Per-Event from $0.005)</a> with built-in billing and zero setup.</p>
     </section>
 
     <section class="section">
-      <h2>Feature breakdown across browser, CLI, and upcoming Pro</h2>
+      <h2>Feature breakdown across Free, Thesis Pass, and Lab Pack</h2>
       <div class="table-wrap">
         <table>
           <thead>
@@ -2194,7 +2227,7 @@ def build_pricing(origin: str) -> str:
               <th>Capability</th>
               <th>Free Browser</th>
               <th>Free CLI / MCP</th>
-              <th>Upcoming Pro Web</th>
+              <th>Thesis Pass ($19) &amp; Lab Pack ($49)</th>
             </tr>
           </thead>
           <tbody>
@@ -2202,7 +2235,7 @@ def build_pricing(origin: str) -> str:
               <td>DOI, PMID, arXiv, and BibTeX verification</td>
               <td>Up to 15 per run</td>
               <td>Unlimited</td>
-              <td>500+ per document</td>
+              <td>500+ per manuscript</td>
             </tr>
             <tr>
               <td>Retraction screening (PubMed, Crossref, OpenAlex)</td>
@@ -2220,13 +2253,19 @@ def build_pricing(origin: str) -> str:
               <td>DOCX and PDF manuscript upload</td>
               <td>Plain text / .md / .bib</td>
               <td>Markdown / .bib / .tex</td>
-              <td>Native .docx and .pdf</td>
+              <td>Native .docx, .pdf &amp; .tex archives</td>
             </tr>
             <tr>
               <td>Tamper-evident audit report export</td>
               <td>Live view</td>
               <td>JSON bundle (<code>--bundle</code>)</td>
-              <td>Signed PDF + JSON certificate</td>
+              <td>Signed PDF + canonical JSON certificate</td>
+            </tr>
+            <tr>
+              <td>Cloud pay-per-use API / Standby MCP</td>
+              <td>Not included</td>
+              <td>Local stdio MCP</td>
+              <td><a href="{esc(apify_url)}" target="_blank" rel="noopener">Live on Apify Store</a> + Team onboarding</td>
             </tr>
           </tbody>
         </table>
@@ -2565,11 +2604,25 @@ def build_sitemap(origin: str, routes: list[tuple[str, str, str]]) -> str:
 
 
 def build_robots(origin: str) -> str:
+    ai_bots = (
+        "CCBot",
+        "GPTBot",
+        "ChatGPT-User",
+        "OAI-SearchBot",
+        "ClaudeBot",
+        "Claude-SearchBot",
+        "Claude-User",
+        "PerplexityBot",
+        "Perplexity-User",
+    )
+    bot_blocks = "\n\n".join(f"User-agent: {bot}\nAllow: /" for bot in ai_bots)
     return (
         "User-agent: *\n"
         "Allow: /\n"
-        "Allow: /llms.txt\n\n"
-        f"Sitemap: {origin.rstrip('/')}/sitemap.xml\n"
+        "Allow: /llms.txt\n"
+        "Content-Signal: search=yes, ai-input=yes, ai-train=yes\n\n"
+        f"Sitemap: {origin.rstrip('/')}/sitemap.xml\n\n"
+        f"{bot_blocks}\n"
     )
 
 

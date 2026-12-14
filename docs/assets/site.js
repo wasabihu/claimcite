@@ -46,6 +46,25 @@
     s.dataset.claimciteGa = "1";
     s.src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
     document.head.appendChild(s);
+
+    const metaClarity =
+      document.querySelector('meta[name="clarity-project-id"]')?.getAttribute("content") || "";
+    const clarityId = String(window.CLAIMCITE_CLARITY_ID || metaClarity).trim();
+    if (
+      /^[a-zA-Z0-9]{6,20}$/.test(clarityId) &&
+      !document.querySelector('script[data-claimcite-clarity="1"]')
+    ) {
+      window.clarity =
+        window.clarity ||
+        function clarity() {
+          (window.clarity.q = window.clarity.q || []).push(arguments);
+        };
+      const cs = document.createElement("script");
+      cs.async = true;
+      cs.dataset.claimciteClarity = "1";
+      cs.src = `https://www.clarity.ms/tag/${clarityId}`;
+      document.head.appendChild(cs);
+    }
   }
 
   try {
@@ -90,6 +109,20 @@
       }, 1400);
     });
   });
+
+  // Optional live Creem checkout URL binding for Pricing tier buttons (safe HTTPS only).
+  const checkoutMap = window.CLAIMCITE_CHECKOUT;
+  if (checkoutMap && typeof checkoutMap === "object") {
+    document.querySelectorAll("a[data-creem-tier]").forEach((link) => {
+      const tier = link.getAttribute("data-creem-tier");
+      const url = tier ? String(checkoutMap[tier] || "").trim() : "";
+      if (/^https:\/\/(?:www\.)?creem\.io\/product\/[A-Za-z0-9_?=&%-]+$/.test(url)) {
+        link.setAttribute("href", url);
+        link.setAttribute("target", "_blank");
+        link.setAttribute("rel", "noopener noreferrer");
+      }
+    });
+  }
 
   initAnalytics();
 })();
