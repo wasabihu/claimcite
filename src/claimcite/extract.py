@@ -17,7 +17,7 @@ body quotes to the matching reference-list entry.
 from __future__ import annotations
 
 import re
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
@@ -466,7 +466,10 @@ def _clean_arxiv(raw: str) -> str:
 
 
 class _SpanCursor:
-    """Test successive markers in source order, keeping overlapping patterns independent."""
+    """Test successive markers in source order, keeping overlapping patterns independent.
+
+    Matches that end at or before ``end`` are discarded, so ``end`` must never decrease between calls.
+    """
 
     def __init__(self, text: str, patterns: Sequence[re.Pattern[str]]):
         self._streams = [rx.finditer(text) for rx in patterns]
@@ -483,6 +486,37 @@ class _SpanCursor:
 
 def _link_spans(text: str) -> _SpanCursor:
     return _SpanCursor(text, (URL_RE, XERJ_RE, CORPUS_RE))
+
+
+class _Claimed:
+    """Identifier spans found by earlier patterns, searchable without a scan per new match.
+
+    One pattern's own matches never overlap each other, so a pattern is checked against a
+    snapshot taken before it runs. PMID spans may overlap earlier hits, hence the merged cover.
+    """
+
+    def __init__(self, hits: list[tuple[int, int, str, str]]):
+        self._starts = sorted(s for s, *_ in hits)
+        self._cover_starts: list[int] = []
+        self._cover_ends: list[int] = []
+        for s, e, *_ in sorted(hits):
+            if self._cover_ends and s <= self._cover_ends[-1]:
+                self._cover_ends[-1] = max(self._cover_ends[-1], e)
+            else:
+                self._cover_starts.append(s)
+                self._cover_ends.append(e)
+
+    def covers(self, pos: int) -> bool:
+        """Some earlier span satisfies ``s <= pos < e``."""
+        i = bisect_right(self._cover_starts, pos) - 1
+        return i >= 0 and pos < self._cover_ends[i]
+
+    def overlaps(self, start: int, end: int) -> bool:
+        """Some earlier span satisfies ``s <= start < e`` or ``start <= s < end``."""
+        if self.covers(start):
+            return True
+        i = bisect_left(self._starts, start)
+        return i < len(self._starts) and self._starts[i] < end
 
 
 def _is_quotation(m: re.Match[str]) -> bool:
@@ -570,12 +604,14 @@ def extract_references(text: str) -> list[Reference]:
         hits: list[tuple[int, int, str, str]] = []
         for m in XERJ_RE.finditer(line):
             hits.append((m.start(), m.end(), "xerj", _clean_id(m.group(0))))
+        claimed = _Claimed(hits)
         for m in CORPUS_RE.finditer(line):
-            if not any(s <= m.start() < e or m.start() <= s < m.end() for s, e, *_ in hits):
+            if not claimed.overlaps(m.start(), m.end()):
                 hits.append((m.start(), m.end(), "corpus", _clean_id(m.group(0))))
         links = None
+        claimed = _Claimed(hits)
         for m in DOI_RE.finditer(line):
-            if any(s <= m.start() < e or m.start() <= s < m.end() for s, e, *_ in hits):
+            if claimed.overlaps(m.start(), m.end()):
                 continue
             doi = _clean_id(m.group(1))
             if m.start() == m.start(1):
@@ -583,14 +619,17 @@ def extract_references(text: str) -> list[Reference]:
                 if links.contains(m.start(), m.start()):
                     doi = PAGE_SUFFIX.sub("", doi)
             hits.append((m.start(), m.end(), "doi", doi.lower()))
+        claimed = _Claimed(hits)
         for m in PMID_RE.finditer(line):
-            if not any(s <= m.start() < e for s, e, *_ in hits):
+            if not claimed.covers(m.start()):
                 hits.append((m.start(), m.end(), "pmid", m.group(1) or m.group(2)))
+        claimed = _Claimed(hits)
         for m in ARXIV_RE.finditer(line):
-            if not any(s <= m.start() < e or m.start() <= s < m.end() for s, e, *_ in hits):
+            if not claimed.overlaps(m.start(), m.end()):
                 hits.append((m.start(), m.end(), "arxiv", _clean_arxiv(m.group(1))))
+        claimed = _Claimed(hits)
         for m in URL_RE.finditer(line):
-            if not any(s <= m.start() < e or m.start() <= s < m.end() for s, e, *_ in hits):
+            if not claimed.overlaps(m.start(), m.end()):
                 hits.append((m.start(), m.end(), "url", _clean_id(m.group(0))))
         if not hits:
             continue

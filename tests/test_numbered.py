@@ -46,7 +46,7 @@ def test_marker_cursor_matches_independent_searches_with_crossing_quotes():
     from claimcite.extract import MARK_RE, QUOTE_RES, _SpanCursor
 
     # Three patterns overlap, including a quote that starts before one ends and outlives it.
-    text = ('[1] “a [2] 「b [3]” [4] "c [5]」 [6]"[7][8]. ' * 20) + '「unclosed [9]'
+    text = ('[1] “a [2] 「b [3]” [4] "c [5]」 [6]"[7][8]. ' * 20) + "「unclosed [9]"
     cursor = _SpanCursor(text, QUOTE_RES)
     spans = [m.span() for rx in QUOTE_RES for m in rx.finditer(text)]
     for marker in MARK_RE.finditer(text):
@@ -57,9 +57,9 @@ def test_marker_cursor_matches_independent_searches_with_crossing_quotes():
 def test_nested_quotes_and_uri_markers_do_not_hide_following_citations():
     doc = (
         'See “outer 「inner [91]」 and [92]”[1]. Then "quoted [93]"[1][2].\n'
-        'Read XERJ://idx/item[94] and corpus://pack/file[95] and https://example.org/a[96].\n'
-        'Another 「跨行\n引用 [97]」[2]. Missing [98].\n\n'
-        '## References\n[1] PMID: 38555664\n[2] PMID: 33237064'
+        "Read XERJ://idx/item[94] and corpus://pack/file[95] and https://example.org/a[96].\n"
+        "Another 「跨行\n引用 [97]」[2]. Missing [98].\n\n"
+        "## References\n[1] PMID: 38555664\n[2] PMID: 33237064"
     )
     refs = extract_references(doc)
     assert [r.id for r in refs if r.kind == "marker"] == ["98"]

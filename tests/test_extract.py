@@ -210,3 +210,38 @@ def test_quote_lines_for_adjacent_markers_and_author_year_in_same_sentence():
         {"same words": [2]},
         {"same words": [1]},
     ]
+
+
+def test_claimed_spans_answer_like_scanning_every_earlier_hit():
+    import random
+
+    from claimcite.extract import _Claimed
+
+    rng = random.Random(7)
+    for _ in range(300):
+        hits = []
+        for _ in range(rng.randint(0, 12)):
+            start = rng.randint(0, 60)
+            hits.append((start, start + rng.randint(1, 15), "x", ""))  # PMID hits may overlap
+        claimed = _Claimed(hits)
+        for start in range(80):
+            for end in range(start + 1, start + 16):
+                assert claimed.overlaps(start, end) == any(
+                    s <= start < e or start <= s < end for s, e, *_ in hits
+                )
+            assert claimed.covers(start) == any(s <= start < e for s, e, *_ in hits)
+
+
+def test_unbroken_link_list_is_not_rescanned_per_identifier():
+    # Lines without blank lines join into one block; each new hit used to scan every earlier one.
+    import time
+
+    doc = "\n".join(
+        f"Resource {i}: https://example.com/page/{i} doi:10.1234/x{i} PMID: {i + 1}" for i in range(6000)
+    )
+    t0 = time.perf_counter()
+    refs = extract_references(doc)
+    elapsed = time.perf_counter() - t0
+    assert [r.kind for r in refs[:3]] == ["url", "doi", "pmid"]
+    assert len(refs) == 18000 and refs[-1].line == 6000
+    assert elapsed < 2.0  # about 0.1 s now; the per-hit scan took tens of seconds

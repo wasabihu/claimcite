@@ -394,6 +394,7 @@ def to_markdown(findings: list[Finding], lang: str = "en") -> str:
 
 def json_report(findings: list[Finding]) -> dict:
     """Build one document's report before encoding the enclosing JSON once."""
+
     def one(f: Finding) -> dict:
         r = f.record
         return {
