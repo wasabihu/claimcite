@@ -24,6 +24,54 @@ def by_id(refs):
     return {r.id: r for r in refs}
 
 
+def test_dense_paragraph_scans_links_a_bounded_number_of_times(monkeypatch):
+    from unittest.mock import Mock
+
+    from claimcite import extract
+
+    url_re = Mock(wraps=extract.URL_RE)
+    monkeypatch.setattr(extract, "URL_RE", url_re)
+    body = ["See https://example.org/q[99] and the following:"]
+    body.extend('Excerpt "same passage"[1].' for _ in range(250))
+    refs = extract_references("\n".join(body) + "\n\n## References\n[1] PMID: 38555664")
+    assert [r.kind for r in refs] == ["url", "pmid"]
+    assert refs[1].quote_lines == {"same passage": list(range(2, 252))}
+    assert refs[1].used_lines == list(range(2, 252))
+    # One pass for extracting identifiers, at most one more for locating markers.
+    paragraph = " ".join(body)
+    assert 1 <= sum(call.args[0] == paragraph for call in url_re.finditer.call_args_list) <= 2
+
+
+def test_marker_cursor_matches_independent_searches_with_crossing_quotes():
+    from claimcite.extract import MARK_RE, QUOTE_RES, _SpanCursor
+
+    # Three patterns overlap, including a quote that starts before one ends and outlives it.
+    text = ('[1] “a [2] 「b [3]” [4] "c [5]」 [6]"[7][8]. ' * 20) + '「unclosed [9]'
+    cursor = _SpanCursor(text, QUOTE_RES)
+    spans = [m.span() for rx in QUOTE_RES for m in rx.finditer(text)]
+    for marker in MARK_RE.finditer(text):
+        start, end = marker.span()
+        assert cursor.contains(start, end) == any(a < start and end < b for a, b in spans)
+
+
+def test_nested_quotes_and_uri_markers_do_not_hide_following_citations():
+    doc = (
+        'See “outer 「inner [91]」 and [92]”[1]. Then "quoted [93]"[1][2].\n'
+        'Read XERJ://idx/item[94] and corpus://pack/file[95] and https://example.org/a[96].\n'
+        'Another 「跨行\n引用 [97]」[2]. Missing [98].\n\n'
+        '## References\n[1] PMID: 38555664\n[2] PMID: 33237064'
+    )
+    refs = extract_references(doc)
+    assert [r.id for r in refs if r.kind == "marker"] == ["98"]
+    first, second = [r for r in refs if r.kind == "pmid"]
+    assert first.used_lines == [1]
+    assert second.used_lines == [1, 4]
+    assert first.quote_lines == {"outer 「inner [91]」 and [92]": [1], "inner [91]": [1], "quoted [93]": [1]}
+    assert second.quote_lines == {"quoted [93]": [1], "跨行 引用 [97]": [3]}
+    (span,) = second.quote_spans["跨行 引用 [97]"]
+    assert (span.line, span.end_line, span.marker_line) == (3, 4, 4)
+
+
 def test_body_quotes_go_to_the_numbered_reference():
     refs = by_id(extract_references(DOC))
     assert refs["10.1007/s10654-019-00524-3"].quotes == [

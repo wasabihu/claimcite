@@ -11,6 +11,15 @@ LINE = (
 )
 
 
+def test_joined_offsets_keep_original_lines_including_masked_code_and_tables():
+    from claimcite.extract import _build_blocks
+
+    wrapped, table = _build_blocks(["", "  中文", "`code`", "  words", "| header |"])
+    assert wrapped.text == "中文  words"
+    assert [wrapped.line_at(i) for i in range(len(wrapped.text))] == [2, 2, 3, 4, 4, 4, 4, 4, 4]
+    assert table.line_at(0) == table.line_at(len(table.text) - 1) == 5
+
+
 def test_extracts_dois_with_stated_metadata():
     refs = extract_references(LINE)
     dois = [r for r in refs if r.kind == "doi"]

@@ -30,6 +30,27 @@ from claimcite.sarif import SARIF_SCHEMA, SARIF_VERSION, to_sarif
 from claimcite.sources import Lookup
 
 
+def test_json_reports_do_not_reparse_their_own_output(monkeypatch):
+    from unittest.mock import Mock
+
+    from claimcite import workspace
+    from claimcite.report import to_json
+
+    findings = [Finding(Reference("marker", "2", 3), status="error")]
+    codec = Mock(wraps=json)
+    monkeypatch.setattr(workspace, "json", codec)
+    results = {"稿件.md": findings}
+    assert workspace.format_documents_report(results, fmt="json") == to_json(findings)
+    codec.loads.assert_not_called()
+    wrapped = json.loads(workspace.format_documents_report(results, fmt="json", several=True))
+    assert wrapped["files"] == [{"path": "稿件.md", **json.loads(to_json(findings))}]
+    results["empty.md"] = []
+    multi = json.loads(workspace.format_documents_report(results, fmt="json"))
+    assert multi["files"] == [*wrapped["files"], {"path": "empty.md", **json.loads(to_json([]))}]
+    assert json.loads(workspace.format_documents_report({}, fmt="json"))["files"] == []
+    codec.loads.assert_not_called()
+
+
 def _git(cwd: Path, *args: str) -> None:
     subprocess.run(
         ["git", *args],

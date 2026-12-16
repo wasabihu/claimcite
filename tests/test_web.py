@@ -130,11 +130,29 @@ def test_robots_unreachable_does_not_block_the_check():
     assert findings_for(http=http)[0].status == "ok"
 
 
-def test_alive_page_without_quotes_is_ok():
+def test_unquoted_page_skips_parsing_but_later_quotes_still_use_the_page(monkeypatch):
+    from claimcite import web
+
+    parsed = []
+    feed = web._TextExtractor.feed
+
+    def track_feed(parser, body):
+        parsed.append(body)
+        return feed(parser, body)
+
+    monkeypatch.setattr(web._TextExtractor, "feed", track_feed)
     http = WebHttp()
-    f = check_reference(web_ref(()), Lookup(http=http))
+    lookup = Lookup(http=http)
+    f = check_reference(web_ref(()), lookup)
     assert f.web.state == "alive"
     assert f.status == "ok"
+    assert f.web.detail is None and not f.web.quotes
+    assert parsed == []
+    quoted = check_reference(web_ref(), lookup)
+    assert quoted.web.quotes == [(GOOD_QUOTE, True)]
+    assert quoted.web.excerpts == {GOOD_QUOTE: GOOD_QUOTE}
+    assert parsed == [PAGE]
+    assert http.calls == ["https://www.who.int/robots.txt", URL]
 
 
 def test_reports_expose_web_result_in_both_languages_and_json():
@@ -146,6 +164,19 @@ def test_reports_expose_web_result_in_both_languages_and_json():
 
 
 PDF_BODY = "%PDF-1.4\n%����\n1 0 obj << /Filter /FlateDecode >> stream\n�x�\n"
+
+
+def test_unquoted_links_keep_binary_blocked_dead_and_failure_states():
+    ref = web_ref(())
+    binary = check_page(ref, WebHttp(page=PDF_BODY))
+    assert (binary.state, binary.detail, binary.quotes) == ("alive", "binary", [])
+    blocked = WebHttp(robots=DENY)
+    assert check_page(ref, blocked).state == "blocked"
+    assert blocked.calls == ["https://www.who.int/robots.txt"]
+    dead = check_reference(ref, Lookup(WebHttp(page_error=NotFound)))
+    assert (dead.status, dead.web.status_code) == ("warning", 404)
+    failed = check_reference(ref, Lookup(WebHttp(page_error=TimeoutError)))
+    assert (failed.status, failed.error) == ("unchecked", "TimeoutError")
 
 
 def test_pdf_is_alive_but_quotes_are_not_checked():

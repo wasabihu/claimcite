@@ -392,7 +392,8 @@ def to_markdown(findings: list[Finding], lang: str = "en") -> str:
     return "\n".join(lines)
 
 
-def to_json(findings: list[Finding]) -> str:
+def json_report(findings: list[Finding]) -> dict:
+    """Build one document's report before encoding the enclosing JSON once."""
     def one(f: Finding) -> dict:
         r = f.record
         return {
@@ -477,15 +478,15 @@ def to_json(findings: list[Finding]) -> str:
             "plugin": f.plugin,
         }
 
-    return json.dumps(
-        {
-            "summary": summary(findings),
-            "coverage": coverage(findings),
-            "findings": [one(f) for f in findings],
-        },
-        ensure_ascii=False,
-        indent=2,
-    )
+    return {
+        "summary": summary(findings),
+        "coverage": coverage(findings),
+        "findings": [one(f) for f in findings],
+    }
+
+
+def to_json(findings: list[Finding]) -> str:
+    return json.dumps(json_report(findings), ensure_ascii=False, indent=2)
 
 
 def _sanitize_external(value: str | None, *, max_len: int = 300) -> str | None:

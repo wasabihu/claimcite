@@ -11,7 +11,17 @@ from pathlib import Path
 from .cache import CachedHttp, default_cache_dir
 from .models import Finding
 from .net import http_get
-from .report import LABELS, coverage, coverage_line, summary, to_agent, to_github, to_json, to_markdown
+from .report import (
+    LABELS,
+    coverage,
+    coverage_line,
+    json_report,
+    summary,
+    to_agent,
+    to_github,
+    to_json,
+    to_markdown,
+)
 from .sources import Lookup
 from .xerj import XerjConfig
 
@@ -155,16 +165,15 @@ def format_documents_report(
 
         return to_sarif(results, lang=lang, base_dir=base_dir)
     if fmt == "json":
-        reports = [{"path": path, **json.loads(to_json(findings))} for path, findings in results.items()]
-        if several or len(reports) != 1:
-            all_findings = [f for group in results.values() for f in group]
-            return json.dumps(
-                {"summary": summary(all_findings), "coverage": coverage(all_findings), "files": reports},
-                ensure_ascii=False,
-                indent=2,
-            )
-        reports[0].pop("path")
-        return json.dumps(reports[0], ensure_ascii=False, indent=2)
+        if not several and len(results) == 1:
+            return to_json(next(iter(results.values())))
+        reports = [{"path": path, **json_report(findings)} for path, findings in results.items()]
+        all_findings = [f for group in results.values() for f in group]
+        return json.dumps(
+            {"summary": summary(all_findings), "coverage": coverage(all_findings), "files": reports},
+            ensure_ascii=False,
+            indent=2,
+        )
 
     if not results:
         return to_markdown([], lang)

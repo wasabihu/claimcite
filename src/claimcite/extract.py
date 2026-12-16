@@ -17,6 +17,8 @@ body quotes to the matching reference-list entry.
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import NamedTuple
@@ -306,7 +308,7 @@ class _Quote(NamedTuple):
 @dataclass
 class _Block:
     text: str
-    char_lines: list[int]
+    line_breaks: list[int]
     start_line: int
     end_line: int
     in_ref_section: bool
@@ -314,6 +316,10 @@ class _Block:
     is_table: bool
     label: str | None
     _linked: set[tuple[int, int]] = field(default_factory=set)
+
+    def line_at(self, pos: int) -> int:
+        # Blocks join consecutive lines. Each inserted space belongs to the following line.
+        return self.start_line + bisect_right(self.line_breaks, pos)
 
     def link_quotes(
         self, ref: Reference, quotes: list[_Quote], offset: int = 0, marker_line: int | None = None
@@ -327,7 +333,7 @@ class _Block:
             self._linked.add(key)
             if text not in ref.quote_spans:
                 ref.quotes.append(text)
-            span = QuoteSpan(self.char_lines[pos], self.char_lines[offset + end - 1], marker_line)
+            span = QuoteSpan(self.line_at(pos), self.line_at(offset + end - 1), marker_line)
             ref.quote_spans.setdefault(text, []).append(span)
 
 
@@ -352,7 +358,8 @@ def _body_lines(text: str) -> list[str]:
 
 def _build_blocks(lines: list[str]) -> list[_Block]:
     blocks: list[_Block] = []
-    cur_parts: list[tuple[int, str]] = []
+    cur_parts: list[str] = []
+    cur_start = 0
     cur_in_ref = False
     cur_is_list = False
     cur_label: str | None = None
@@ -363,20 +370,18 @@ def _build_blocks(lines: list[str]) -> list[_Block]:
         nonlocal cur_parts, cur_is_list, cur_label
         if not cur_parts:
             return
-        joined_chars: list[str] = []
-        char_lines: list[int] = []
-        for idx, (ln, part) in enumerate(cur_parts):
-            if idx > 0:
-                joined_chars.append(" ")
-                char_lines.append(ln)
-            joined_chars.append(part)
-            char_lines.extend([ln] * len(part))
+        line_breaks = []
+        length = 0
+        for i in range(len(cur_parts) - 1):
+            length += len(cur_parts[i])
+            line_breaks.append(length)
+            length += 1  # Space inserted by join.
         blocks.append(
             _Block(
-                text="".join(joined_chars),
-                char_lines=char_lines,
-                start_line=cur_parts[0][0],
-                end_line=cur_parts[-1][0],
+                text=" ".join(cur_parts),
+                line_breaks=line_breaks,
+                start_line=cur_start,
+                end_line=cur_start + len(cur_parts) - 1,
                 in_ref_section=cur_in_ref,
                 is_list_item=cur_is_list,
                 is_table=False,
@@ -411,7 +416,7 @@ def _build_blocks(lines: list[str]) -> list[_Block]:
             blocks.append(
                 _Block(
                     text=masked,
-                    char_lines=[lineno] * len(masked),
+                    line_breaks=[],
                     start_line=lineno,
                     end_line=lineno,
                     in_ref_section=in_ref,
@@ -427,20 +432,19 @@ def _build_blocks(lines: list[str]) -> list[_Block]:
             cur_in_ref = in_ref
             cur_is_list = True
             cur_label = (def_m.group(1) or def_m.group(2)) if def_m else None
-            cur_parts = [(lineno, masked.strip())]
+            cur_start = lineno
+            cur_parts = [masked.strip()]
             continue
         if cur_parts:
-            if cur_is_list and raw_line[:1].isspace():
-                cur_parts.append((lineno, masked.strip()))
-                continue
-            if not cur_is_list and not in_ref:
-                cur_parts.append((lineno, masked.strip()))
+            if (cur_is_list and raw_line[:1].isspace()) or (not cur_is_list and not in_ref):
+                cur_parts.append(masked.strip())
                 continue
             flush()
         cur_in_ref = in_ref
         cur_is_list = False
         cur_label = None
-        cur_parts = [(lineno, masked.strip())]
+        cur_start = lineno
+        cur_parts = [masked.strip()]
 
     flush()
     return blocks
@@ -461,13 +465,24 @@ def _clean_arxiv(raw: str) -> str:
     return re.sub(r"v\d+$", "", raw.strip().lower())
 
 
-def _inside_link(line: str, pos: int) -> bool:
-    """True when the token at pos is part of a URL, xerj://, or corpus:// URI."""
-    return (
-        any(m.start() < pos < m.end() for m in URL_RE.finditer(line))
-        or any(m.start() < pos < m.end() for m in XERJ_RE.finditer(line))
-        or any(m.start() < pos < m.end() for m in CORPUS_RE.finditer(line))
-    )
+class _SpanCursor:
+    """Test successive markers in source order, keeping overlapping patterns independent."""
+
+    def __init__(self, text: str, patterns: Sequence[re.Pattern[str]]):
+        self._streams = [rx.finditer(text) for rx in patterns]
+        self._current = [next(stream, None) for stream in self._streams]
+
+    def contains(self, start: int, end: int) -> bool:
+        for i, match in enumerate(self._current):
+            while match is not None and match.end() <= end:
+                match = self._current[i] = next(self._streams[i], None)
+            if match is not None and match.start() < start:
+                return True
+        return False
+
+
+def _link_spans(text: str) -> _SpanCursor:
+    return _SpanCursor(text, (URL_RE, XERJ_RE, CORPUS_RE))
 
 
 def _is_quotation(m: re.Match[str]) -> bool:
@@ -558,12 +573,15 @@ def extract_references(text: str) -> list[Reference]:
         for m in CORPUS_RE.finditer(line):
             if not any(s <= m.start() < e or m.start() <= s < m.end() for s, e, *_ in hits):
                 hits.append((m.start(), m.end(), "corpus", _clean_id(m.group(0))))
+        links = None
         for m in DOI_RE.finditer(line):
             if any(s <= m.start() < e or m.start() <= s < m.end() for s, e, *_ in hits):
                 continue
             doi = _clean_id(m.group(1))
-            if m.start() == m.start(1) and _inside_link(line, m.start()):
-                doi = PAGE_SUFFIX.sub("", doi)
+            if m.start() == m.start(1):
+                links = links or _link_spans(line)
+                if links.contains(m.start(), m.start()):
+                    doi = PAGE_SUFFIX.sub("", doi)
             hits.append((m.start(), m.end(), "doi", doi.lower()))
         for m in PMID_RE.finditer(line):
             if not any(s <= m.start() < e for s, e, *_ in hits):
@@ -594,7 +612,7 @@ def extract_references(text: str) -> list[Reference]:
                     quotes = rq
                     quote_offset = end
                     consumed_right = len(right)
-            lineno = blk.char_lines[start] if start < len(blk.char_lines) else blk.start_line
+            lineno = blk.line_at(start)
             ref = Reference(kind, ident, lineno, year, title, context=ctx, authors=authors)
             blk.link_quotes(ref, quotes, quote_offset)
             refs.append(ref)
@@ -776,14 +794,15 @@ def _attach_numbered_citations(
     has_numeric_defs = any(not k.startswith("^") for k in defined_labels)
 
     for b_idx, blk in enumerate(blocks):
-        if b_idx in def_blocks or blk.in_ref_section:
+        if b_idx in def_blocks or blk.in_ref_section or "[" not in blk.text:
             continue
-        quote_spans = [(qm.start(), qm.end()) for rx in QUOTE_RES for qm in rx.finditer(blk.text)]
+        links = _link_spans(blk.text) if "://" in blk.text else None
+        quote_spans = _SpanCursor(blk.text, QUOTE_RES)
         prev = 0
         prev_mark_end = -1
         quotes: list[_Quote] = []
         for m in MARK_RE.finditer(blk.text):
-            if _inside_link(blk.text, m.start()):
+            if links and links.contains(m.start(), m.start()):
                 continue
             # Treat "[text][1]" as a Markdown reference link, unlike adjacent "[1][2]".
             if m.start() > 0 and blk.text[m.start() - 1] == "]" and m.start() != prev_mark_end:
@@ -794,13 +813,13 @@ def _attach_numbered_citations(
                 for lbl in ref_labels:
                     ref = by_label.get(lbl)
                     if ref and ref.kind in ("xerj", "corpus") and link_quotes:
-                        blk.link_quotes(ref, link_quotes, marker_line=blk.char_lines[m.start()])
+                        blk.link_quotes(ref, link_quotes, marker_line=blk.line_at(m.start()))
                 prev = m.end()
                 continue
             raw = m.group(1)
             labels = _labels(raw)
-            lineno = blk.char_lines[m.start()] if m.start() < len(blk.char_lines) else blk.start_line
-            inside_quote = any(qs < m.start() and m.end() < qe for qs, qe in quote_spans)
+            lineno = blk.line_at(m.start())
+            inside_quote = quote_spans.contains(m.start(), m.end())
             if m.start() != prev_mark_end:  # adjacent [1][2] share the preceding quotes
                 quotes = [] if inside_quote else _quotes_before(blk.text, prev, m.start())
             prev_mark_end = m.end()
@@ -895,11 +914,11 @@ def _attach_author_year_quotes(
                 quotes = _quotes_before(line, prev, pm.start())
                 prev = pm.end()
                 for target in matched_refs:
-                    blk.link_quotes(target, quotes, marker_line=blk.char_lines[pm.start()])
+                    blk.link_quotes(target, quotes, marker_line=blk.line_at(pm.start()))
 
         for nm in _NARRATIVE_CITE.finditer(line):
             target = by_key.get((nm.group(1).lower(), int(nm.group(2))))
             if target is None:
                 continue
             clause = _first_clause(line[nm.end() :], has_next_hit=False)
-            blk.link_quotes(target, _quotes_in_clause(clause), nm.end(), blk.char_lines[nm.start()])
+            blk.link_quotes(target, _quotes_in_clause(clause), nm.end(), blk.line_at(nm.start()))

@@ -136,6 +136,8 @@ def check_page(
 
     if _is_binary(body):
         return WebResult(state="alive", detail="binary", quotes=unknown)
+    if not ref.quotes:
+        return WebResult(state="alive")
 
     parser = _TextExtractor()
     try:
