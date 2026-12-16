@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0 (2026-12-13)
+## 0.11.0 (2026-12-16)
 
 - Keep word boundaries, numeric ranges, numeric ratios, approximation signs and trailing numeric signs in paper and web quote comparisons without splitting words across inline HTML tags. Reject partial-word excerpts and keep looking for a complete occurrence.
 - Add the `negation_context` advisory when an English negation precedes a match or falls inside an omission, taking precedence over `number_only` on negated numeric quotes. Keep the match and exit policy intact. Prompt readers to review short English terms in missing-quote warnings.
@@ -10,6 +10,7 @@
 - Include the exception type in the JSON `error` field when a web request fails. The finding remains unchecked.
 - Reuse normalized source text within one batch of paper and web checks. Keep original and normalized strings within an 8 MiB cache budget. Compute every quote verdict and excerpt separately, including when the cache is full.
 - Overlap arXiv with independent paper lookups after DOI registration checks when multiple workers are available. Keep PubMed retraction checks, fallback order and per-host limits intact.
+- Eliminate quadratic rescanning in dense citation extraction: track link and quote spans in source order with `_SpanCursor`, check identifier overlaps against sorted snapshots (`_Claimed`), map wrapped-line offsets via binary search, skip HTML parsing for unquoted web references after checking the response, and encode multi-file JSON reports once.
 - Add an offline [performance benchmark](benchmarks/README.md#full-text-performance) that checks the complete JSON output before comparing timings.
 
 ## 0.10.0 (2026-12-12)
