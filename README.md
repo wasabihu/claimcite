@@ -6,7 +6,7 @@
 [![wasabihu/claimcite MCP server](https://glama.ai/mcp/servers/wasabihu/claimcite/badges/score.svg)](https://glama.ai/mcp/servers/wasabihu/claimcite)
 [![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=claimcite&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22claimcite%22%2C%22mcp%22%5D%7D)
 
-**English** · [中文](README.zh-CN.md) · [**Try in Browser (No Install)**](https://wasabihu.github.io/claimcite/) · [AI Install (`llms-install.md`)](llms-install.md) · [Security](SECURITY.md) · [Engineering Notes](https://wasabihu.github.io/blog/)
+**English** · [中文](README.zh-CN.md) · [**Try in Browser (No Install)**](https://wasabihu.github.io/claimcite/) · [Hosted MCP (Apify)](https://apify.com/schematic_boletus_5iu/claimcite-citation-verifier) · [AI Install (`llms-install.md`)](llms-install.md) · [Security](SECURITY.md) · [Engineering Notes](https://wasabihu.github.io/blog/)
 
 Check that every citation in a document is real, points to the paper the text says it does, has not been retracted, and actually contains the words quoted from it — **pure Python 3.10+, zero runtime dependencies, zero LLM calls**.
 
@@ -211,6 +211,23 @@ several files on the command line: `claimcite check docs/*.md`, or a whole folde
 ```
 
 A ready-to-use Agent Skill guide lives in [`skills/claimcite/SKILL.md`](skills/claimcite/SKILL.md), and an automatic `PostToolUse` hook template for Claude Code / Cursor / Codex lives in [`examples/hooks/`](examples/hooks/claude-code-settings.json). To confine `check_files` to specific workspace directories, set `CLAIMCITE_ALLOWED_ROOT` (one or more directories separated by `os.pathsep`) in the MCP server's process environment; see [SECURITY.md](SECURITY.md) for the full threat model and security guarantees.
+
+#### Hosted Remote MCP & HTTP API (No Local Python Needed)
+
+Self-hosting `claimcite` via CLI, stdio MCP, or the browser checker is always 100% free and MIT-licensed. If you are wiring **n8n, Make, Zapier, or cloud AI agents** that cannot spawn local Python stdio servers, a hosted Streamable HTTP MCP & batch API build is available on Apify Store: [**ClaimCite Citation & Quote Verifier (Apify)**](https://apify.com/schematic_boletus_5iu/claimcite-citation-verifier) (pay-per-event starting at `$0.004`/citation; Apify's `$5` monthly free credit covers ~1,250 verified citations):
+
+```json
+{
+  "mcpServers": {
+    "claimcite": {
+      "url": "https://schematic-boletus-5iu--claimcite-citation-verifier.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer <YOUR_APIFY_TOKEN>"
+      }
+    }
+  }
+}
+```
 
 ### Offline benchmark
 

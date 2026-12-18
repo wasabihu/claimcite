@@ -190,6 +190,23 @@ repos:
 
 配套的 Agent 技能说明见 [`skills/claimcite/SKILL.md`](skills/claimcite/SKILL.md)，Claude Code / Cursor / Codex 写入自动拦截 `PostToolUse` 钩子模板见 [`examples/hooks/`](examples/hooks/claude-code-settings.json)。如需将 `check_files` 限制在指定工作区目录内，可在 MCP 服务端进程环境变量中设置 `CLAIMCITE_ALLOWED_ROOT`（支持以系统路径分隔符 `os.pathsep` 配置多个目录）；完整威胁模型与安全边界见 [SECURITY.md](SECURITY.md)。
 
+#### 免部署云端远程 MCP 与 HTTP API（Apify）
+
+本地 CLI、stdio MCP 与浏览器版永远免费且采用 MIT 开源协议。如果你在 **n8n、Make、Zapier 或纯云端 AI Agent** 中无法拉起本地 Python 进程，可直接接入 Apify 商店上的托管版本 [**ClaimCite Citation & Quote Verifier (Apify)**](https://apify.com/schematic_boletus_5iu/claimcite-citation-verifier)（按条计费 `$0.004`/条起，Apify 每月 `$5` 免费额度约可核验 1,250 条引文）：
+
+```json
+{
+  "mcpServers": {
+    "claimcite": {
+      "url": "https://schematic-boletus-5iu--claimcite-citation-verifier.apify.actor/mcp",
+      "headers": {
+        "Authorization": "Bearer <YOUR_APIFY_TOKEN>"
+      }
+    }
+  }
+}
+```
+
 ### 离线评测基准
 
 运行基于真实录制 API 响应的 30 条离线基准集（无需联网）：
