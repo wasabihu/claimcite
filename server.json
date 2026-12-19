@@ -3,7 +3,7 @@
   "name": "io.github.wasabihu/claimcite",
   "title": "claimcite — Citation & Quote Verifier",
   "description": "Verify DOIs, PMIDs, arXiv IDs, web quotes, retractions, and local xerj:// byte-span citations.",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "websiteUrl": "https://github.com/wasabihu/claimcite",
   "repository": {
     "url": "https://github.com/wasabihu/claimcite",
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "claimcite",
-      "version": "0.11.0",
+      "version": "0.11.1",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -24,6 +24,28 @@
           "type": "positional",
           "value": "mcp",
           "isRequired": true
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://schematic-boletus-5iu--claimcite-citation-verifier.apify.actor/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Apify API token for hosted Standby MCP verification (https://apify.com/schematic_boletus_5iu/claimcite-citation-verifier)",
+          "isRequired": true,
+          "isSecret": true,
+          "value": "Bearer {apify_token}",
+          "variables": {
+            "apify_token": {
+              "description": "Your Apify API token from https://console.apify.com/settings/integrations",
+              "isRequired": true,
+              "isSecret": true
+            }
+          }
         }
       ]
     }

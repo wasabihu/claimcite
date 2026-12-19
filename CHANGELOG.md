@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.1 (2026-12-19)
+
+- Declare the hosted Apify Standby Streamable HTTP MCP remote endpoint (`https://schematic-boletus-5iu--claimcite-citation-verifier.apify.actor/mcp`) in `server.json` so Official MCP Registry and directory clients can connect without a local Python install.
+- Document the hosted Apify Store and remote `/mcp` setup alongside the zero-install local `uvx` CLI in `README.md` and `README.zh-CN.md`.
+
 ## 0.11.0 (2026-12-16)
 
 - Keep word boundaries, numeric ranges, numeric ratios, approximation signs and trailing numeric signs in paper and web quote comparisons without splitting words across inline HTML tags. Reject partial-word excerpts and keep looking for a complete occurrence.
