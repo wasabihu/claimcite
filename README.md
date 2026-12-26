@@ -6,7 +6,7 @@
 [![wasabihu/claimcite MCP server](https://glama.ai/mcp/servers/wasabihu/claimcite/badges/score.svg)](https://glama.ai/mcp/servers/wasabihu/claimcite)
 [![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=claimcite&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22claimcite%22%2C%22mcp%22%5D%7D)
 
-**English** · [中文](README.zh-CN.md) · [**Try in Browser (No Install)**](https://wasabihu.github.io/claimcite/) · [Hosted MCP (Apify)](https://apify.com/schematic_boletus_5iu/claimcite-citation-verifier) · [AI Install (`llms-install.md`)](llms-install.md) · [Security](SECURITY.md) · [Engineering Notes](https://wasabihu.github.io/blog/)
+**English** · [中文](README.zh-CN.md) · [**Try in Browser (No Install)**](https://wasabihu.github.io/claimcite/) · [Hosted MCP (Apify)](https://apify.com/schematic_boletus_5iu/claimcite-citation-verifier) · [AI Install (`llms-install.md`)](llms-install.md) · [Security](SECURITY.md) · [Engineering Notes](https://wasabihu.github.io/blog/) · [Discussions](https://github.com/wasabihu/claimcite/discussions)
 
 Check that every citation in a document is real, points to the paper the text says it does, has not been retracted, and actually contains the words quoted from it — **pure Python 3.10+, zero runtime dependencies, zero LLM calls**.
 

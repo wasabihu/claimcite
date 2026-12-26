@@ -6,7 +6,7 @@
 [![wasabihu/claimcite MCP server](https://glama.ai/mcp/servers/wasabihu/claimcite/badges/score.svg)](https://glama.ai/mcp/servers/wasabihu/claimcite)
 [![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=claimcite&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22claimcite%22%2C%22mcp%22%5D%7D)
 
-[English](README.md) · **中文** · [**浏览器免装直查**](https://wasabihu.github.io/claimcite/) · [AI 自动安装 (`llms-install.md`)](llms-install.md) · [安全策略](SECURITY.md) · [技术博客](https://wasabihu.github.io/blog/)
+[English](README.md) · **中文** · [**浏览器免装直查**](https://wasabihu.github.io/claimcite/) · [AI 自动安装 (`llms-install.md`)](llms-install.md) · [安全策略](SECURITY.md) · [技术博客](https://wasabihu.github.io/blog/) · [公开讨论区](https://github.com/wasabihu/claimcite/discussions)
 
 逐条检查文章里的引用：文献是否真的存在、是否已被撤稿、编号是否真的对应文中写的论文，以及引号里号称原文的句子是否真的出自这篇论文——**纯 Python 3.10+、零第三方依赖、不靠大模型猜测**。
 
