@@ -139,6 +139,9 @@ each new text is still checked in full. Every quote keeps its own verdict, line 
 
 Web pages are fetched at most once a second per site, so the first run over a document with hundreds of
 links takes minutes. Use `--no-web` to check only DOIs and PMIDs. Quotes in PDFs are not checked yet.
+For JavaScript-rendered single-page apps (SPAs) where plain HTTP returns an empty shell, see the optional local
+[Moli](https://github.com/lexmount/moli) headless rendering & `claimcite.bundle/v1` example in
+[`docs/moli-spa-verification.md`](docs/moli-spa-verification.md) ([`examples/moli_spa_verify.py`](examples/moli_spa_verify.py)) — core `claimcite` stays zero-dependency stdlib-only.
 
 ### Local XERJ span verification (`xerj://`)
 

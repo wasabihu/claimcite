@@ -117,6 +117,7 @@ CLI 和 MCP 查询 arXiv 时，若读取响应直接超时，会按原限速重�
 同一批核查中，CLI 和 MCP 可以复用内容完全相同的论文或网页文本的规范化结果。内存缓存为原文和规范化字符串合计预留最多 8 MiB。容量用完后，新文本仍会全文核查。每处引文都保留各自的判定、行号和摘录。
 
 抓取网页时每个网站每秒最多请求一次，所以有几百个链接的文档，第一次运行要几分钟。只想核查 DOI 和 PMID，加 `--no-web`。PDF 里的引文暂时不核对。
+遇到普通 HTTP 只能抓到空壳的 JavaScript 渲染单页应用（SPA），可参考可选本地无头 [Moli](https://github.com/lexmount/moli) 渲染与 `claimcite.bundle/v1` 离线证据包示例：[`docs/moli-spa-verification.md`](docs/moli-spa-verification.md)（[`examples/moli_spa_verify.py`](examples/moli_spa_verify.py)）；`claimcite` 核心依然保持纯标准库零依赖。
 
 ### 本地 XERJ 证据片段核验（`xerj://`）
 
