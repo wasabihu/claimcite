@@ -14,6 +14,11 @@ AI-written articles, Deep Research reports, health guides and even papers increa
 
 ![claimcite catching fabricated DOIs, mismatched titles/authors, and unsupported quotes](docs/assets/claimcite-demo.png)
 
+```bash
+# Zero-install one-liner via uvx (pure Python 3.10+, zero deps)
+uvx claimcite check examples/sample.md
+```
+
 ```console
 $ claimcite check examples/sample.md
 # Citation check
@@ -45,6 +50,11 @@ Sources checked 5/5 (100%) · Quotes compared 2/2 (100%)
 | Flag retracted papers | Rarely up to date | No | **PubMed + Crossref + OpenAlex retraction flags** |
 | Verify verbatim quotes against abstract & OA full text | Token-heavy, non-deterministic | No | **Deterministic abstract + PMC / Europe PMC JATS full text** |
 | CI / PR gate, LaTeX/BibTeX, SARIF, MCP & offline proof | No | Partial | **CLI, GitHub Action (`--diff`), pre-commit, stdio MCP, browser** |
+
+```bash
+# Connect to Claude Code / Cursor / Deep Research via MCP (zero install)
+claude mcp add claimcite -- uvx claimcite mcp
+```
 
 ## What it checks today
 
@@ -173,7 +183,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wasabihu/claimcite@v0.11.0
+      - uses: wasabihu/claimcite@v0.11.1
         with:
           files: "docs/**/*.md"  # default: every Markdown file
           fail-on: error         # or: warning, never
@@ -189,7 +199,7 @@ The report also appears in the job summary. Runs on Linux and macOS runners.
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.11.0
+    rev: v0.11.1
     hooks:
       - id: claimcite
         # args: [--no-web]   # faster: skip ordinary web links

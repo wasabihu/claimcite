@@ -6,13 +6,18 @@
 [![wasabihu/claimcite MCP server](https://glama.ai/mcp/servers/wasabihu/claimcite/badges/score.svg)](https://glama.ai/mcp/servers/wasabihu/claimcite)
 [![Install in VS Code](https://img.shields.io/badge/VS%20Code-Install%20MCP-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=claimcite&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22claimcite%22%2C%22mcp%22%5D%7D)
 
-[English](README.md) · **中文** · [**浏览器免装直查**](https://wasabihu.github.io/claimcite/) · [AI 自动安装 (`llms-install.md`)](llms-install.md) · [安全策略](SECURITY.md) · [技术博客](https://wasabihu.github.io/blog/) · [公开讨论区](https://github.com/wasabihu/claimcite/discussions)
+[English](README.md) · **中文** · [**浏览器免装直查**](https://wasabihu.github.io/claimcite/) · [云端托管 MCP (Apify)](https://apify.com/schematic_boletus_5iu/claimcite-citation-verifier) · [AI 自动安装 (`llms-install.md`)](llms-install.md) · [安全策略](SECURITY.md) · [技术博客](https://wasabihu.github.io/blog/) · [公开讨论区](https://github.com/wasabihu/claimcite/discussions)
 
 逐条检查文章里的引用：文献是否真的存在、是否已被撤稿、编号是否真的对应文中写的论文，以及引号里号称原文的句子是否真的出自这篇论文——**纯 Python 3.10+、零第三方依赖、不靠大模型猜测**。
 
 越来越多的 AI 文章、Deep Research 报告、健康科普甚至学术论文，引用的是根本不存在的文献，或者把一篇真论文的 DOI 安到另一篇论文头上。几十条引用，读者没法一条条去查。`claimcite` 一条命令就能查完——不想装命令行，也可直接打开零后端网页版 **[wasabihu.github.io/claimcite](https://wasabihu.github.io/claimcite/)** 粘贴文字 3 秒开查。
 
 ![claimcite 实测揪出假 DOI、张冠李戴论文与虚构引文](docs/assets/claimcite-demo-zh.png)
+
+```bash
+# 免安装一行直跑（纯 Python 3.10+，零依赖）
+uvx claimcite check examples/sample.md --lang zh
+```
 
 ```console
 $ claimcite check examples/sample.md --lang zh
@@ -45,6 +50,11 @@ $ claimcite check examples/sample.md --lang zh
 | 识别已撤稿论文 | 知识截止、易漏报 | 不支持 | **PubMed + Crossref + OpenAlex 三源撤稿标记** |
 | 逐字核对引号原文是否出自出处 | 耗 token 且不可复现 | 不支持 | **确定性比对摘要 + PMC / Europe PMC 开放获取全文** |
 | CI 拦截、LaTeX/BibTeX、MCP 与免装试用 | 无法当确定性门禁 | 仅检查外链 | **CLI、GitHub Action (`--diff`)、pre-commit、MCP、浏览器免装** |
+
+```bash
+# 一行接入 Claude Code / Cursor / Deep Research MCP（免安装）
+claude mcp add claimcite -- uvx claimcite mcp
+```
 
 ## 目前能查什么
 
@@ -149,7 +159,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wasabihu/claimcite@v0.11.0
+      - uses: wasabihu/claimcite@v0.11.1
         with:
           files: "docs/**/*.md"  # 默认：所有 Markdown 文件
           fail-on: error         # 也可以是 warning、never
@@ -166,7 +176,7 @@ jobs:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/wasabihu/claimcite
-    rev: v0.11.0
+    rev: v0.11.1
     hooks:
       - id: claimcite
         # args: [--no-web]   # 更快：不抓普通网页链接
